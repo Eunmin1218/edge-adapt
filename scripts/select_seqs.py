@@ -9,9 +9,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.common import ROOT
 
-WEATHER_KEYS = ["weather_coarse", "weather"]; TIME_KEYS = ["timeofday_coarse", "timeofday", "time_of_day"]; ID_KEYS = ["video", "videoName", "seq", "name", "id"]
+WEATHER_KEYS = ["weather_coarse", "weather", "start_weather_coarse", "start_weather_fine"]; TIME_KEYS = ["timeofday_coarse", "timeofday", "time_of_day", "start_timeofday_coarse", "start_timeofday_fine"]; ID_KEYS = ["video", "videoName", "seq", "name", "id"]
 WEATHER_MAP = {"clear": ["clear"], "rain": ["rain"], "fog": ["fog"]}          # 값에 이 부분문자열이 들어 있으면 해당 환경
-TIME_MAP = {"day": ["day"], "night": ["night"]}
+TIME_MAP = {"day": ["day", "noon", "morning", "afternoon"], "night": ["night"]}   # SHIFT 실제 값: noon, morning/afternoon, night, dark night, sunrise/sunset, dawn/dusk
 
 
 def pick(df, keys):
