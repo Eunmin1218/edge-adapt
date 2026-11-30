@@ -34,7 +34,16 @@ class ImageSource:
         p = Path(path); self.zf = zipfile.ZipFile(p) if p.suffix == ".zip" else None; self.dir = None if self.zf else p
         self.names = set(self.zf.namelist()) if self.zf else None
 
-    def read(self, seq, fname):
+    def read(self, seq, fname, frame_index=None):
+        # det_2d.json 의 name 은 '<seq>/00000030_img_front.jpg' 처럼 시퀀스가 앞에 붙어 있거나 확장자가 다를 수 있다. 파일 이름 부분만 쓰고,
+        # 없으면 프레임 번호로 만든 이름(영상에서 꺼낸 프레임의 이름 규칙)으로도 찾는다.
+        for cand in dict.fromkeys([Path(fname).name, f"{frame_index:08d}_img_front.jpg" if frame_index is not None else None]):
+            if cand is None: continue
+            img = self._read(seq, cand)
+            if img is not None: return img
+        return None
+
+    def _read(self, seq, fname):
         rel = f"{seq}/{fname}"
         if self.zf:
             cand = [n for n in (rel, "img/" + rel, "./" + rel) if n in self.names]
@@ -77,7 +86,7 @@ def convert(det2d, images, seqs, out, step, drop_empty, min_box=MIN_BOX_PX, appe
                 labels.append((CLS2ID[lb["category"]], (x1 + x2) / 2 / IMG_W, (y1 + y2) / 2 / IMG_H, w / IMG_W, h / IMG_H))
             if drop_empty and not labels:
                 continue
-            img = src.read(seq, fr["name"])
+            img = src.read(seq, fr["name"], fr["frameIndex"])
             if img is None:
                 n_missing += 1; continue
             img = cv2.resize(img, (IMG_W, IMG_H), interpolation=cv2.INTER_AREA)
