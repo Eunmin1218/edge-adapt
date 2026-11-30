@@ -14,6 +14,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.common import CLS2ID, IMG_W, IMG_H, MIN_BOX_PX
 
 
+def iter_frames(path):
+    """det_2d.json 의 프레임을 하나씩 읽는다. train 의 json 은 약 3GB 라서 json.load 로 통째로 올리면 Colab 메모리(약 12GB)가 모자라 프로세스가 강제 종료된다
+    (파이썬 객체로 풀면 파일 크기의 수 배). ijson 이 있으면 스트리밍으로 읽고, 없으면 예전처럼 한 번에 읽는다."""
+    try:
+        import ijson
+    except ImportError:
+        data = json.load(open(path)); yield from (data["frames"] if isinstance(data, dict) else data); return
+    with open(path, "rb") as f:
+        c = f.read(1)
+        while c and c.isspace(): c = f.read(1)
+        f.seek(0)
+        yield from ijson.items(f, "frames.item" if c == b"{" else "item", use_float=True)
+
+
 class ImageSource:
     """zip 또는 폴더에서 '<seq>/<frame파일명>' 으로 이미지를 읽는다."""
     def __init__(self, path):
@@ -35,10 +49,12 @@ class ImageSource:
 
 def convert(det2d, images, seqs, out, step, drop_empty, min_box=MIN_BOX_PX, append=False):
     out = Path(out); (out / "images").mkdir(parents=True, exist_ok=True); (out / "labels").mkdir(parents=True, exist_ok=True)
-    src = ImageSource(images); data = json.load(open(det2d)); frames = data["frames"] if isinstance(data, dict) else data
+    src = ImageSource(images)
     want = set(Path(seqs).read_text().split()) if seqs else None
     by_seq = {}
-    for fr in frames:
+    for fr in iter_frames(det2d):                                 # 필요한 시퀀스·프레임만 메모리에 둔다
+        if want is not None and fr["videoName"] not in want: continue
+        if fr["frameIndex"] % step != 0: continue
         by_seq.setdefault(fr["videoName"], []).append(fr)
     rows, n_img, n_box, n_small, n_missing = [], 0, 0, 0, 0; unknown = {}
     for seq, frs in sorted(by_seq.items()):

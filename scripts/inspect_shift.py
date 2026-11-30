@@ -3,8 +3,14 @@ import json, sys, zipfile, collections
 from pathlib import Path
 
 det, zp = sys.argv[1], sys.argv[2]
-d = json.load(open(det)); fr = d["frames"] if isinstance(d, dict) else d
-print("프레임 수:", len(fr), "| 시퀀스 수:", len({f["videoName"] for f in fr}))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from shift_to_yolo import iter_frames
+fr_all, vids, head = 0, set(), []
+for f in iter_frames(det):                                       # 3GB 급 json 도 메모리를 적게 쓰며 읽는다
+    fr_all += 1; vids.add(f["videoName"])
+    if len(head) < 2000: head.append(f)
+fr = head
+print("프레임 수:", fr_all, "| 시퀀스 수:", len(vids))
 f0 = fr[0]; print("첫 프레임 키:", list(f0.keys())); print("name:", f0["name"], "| videoName:", f0["videoName"], "| frameIndex:", f0["frameIndex"])
 print("첫 라벨:", (f0.get("labels") or [None])[0])
 print("카테고리 분포:", collections.Counter(l["category"] for f in fr[:2000] for l in (f.get("labels") or [])).most_common())

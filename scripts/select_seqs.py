@@ -55,7 +55,8 @@ if __name__ == "__main__":
     te = tr[tr.env.isin(["clear_day", "rain_day", "night"])]                          # 안개 제외
     te = te.groupby("env", group_keys=False).apply(lambda g: g.sample(min(len(g), a.n_teacher // 3), random_state=a.seed))
     (lists / "student_train.txt").write_text("\n".join(st.seq)); (lists / "teacher_train.txt").write_text("\n".join(te.seq))
-    (lists / "student_val.txt").write_text("\n".join(va[va.env == "clear_day"].seq.head(40)))
+    n_sv = max(8, min(40, int((va.env == "clear_day").sum()) - 8))                   # 평가 스트림용 맑은 구간 시퀀스를 남겨 둔다 (val 의 맑은 시퀀스가 40개 미만일 때 전부 써 버리던 문제)
+    (lists / "student_val.txt").write_text("\n".join(va[va.env == "clear_day"].seq.head(n_sv)))
     (lists / "teacher_val.txt").write_text("\n".join(va[va.env.isin(["clear_day", "rain_day", "night"])].groupby("env").head(15).seq))
     used_tr = set(st.seq) | set(te.seq); used_va = set((lists / "student_val.txt").read_text().split()) | set((lists / "teacher_val.txt").read_text().split())
     tr_pool, va_pool = tr[~tr.seq.isin(used_tr)], va[~va.seq.isin(used_va)]

@@ -16,3 +16,4 @@ matplotlib
 pyyaml
 pytest
 huggingface_hub
+ijson
