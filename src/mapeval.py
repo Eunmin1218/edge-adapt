@@ -67,3 +67,96 @@ def windowed_map(preds, gts, n_cls, win):
     for s in range(0, len(preds) - win + 1, win):
         out.append(evaluate(preds[s:s + win], gts[s:s + win], n_cls, iou_thrs=[0.5])["map50"])
     return np.array(out)
+
+def evaluate_pr(preds, gts, iou_thr=0.5, conf_thr=0.25):
+    """객체 탐지 Precision, Recall, F1 및 TP/FP/FN 계산."""
+
+    if len(preds) != len(gts):
+        raise ValueError("Prediction and GT length mismatch")
+
+    tp = 0
+    fp = 0
+    fn = 0
+
+    for (pb, ps, pc), (gb, gc) in zip(preds, gts):
+
+        # 신뢰도 임계값 이상의 예측만 사용
+        keep = ps >= conf_thr
+
+        pb = pb[keep]
+        ps = ps[keep]
+        pc = pc[keep]
+
+        # 신뢰도가 높은 예측부터 정답과 비교
+        order = np.argsort(-ps)
+
+        pb = pb[order]
+        pc = pc[order]
+
+        ious = iou_matrix(pb, gb)
+
+        # 하나의 정답이 중복 매칭되지 않도록 관리
+        used = np.zeros(len(gb), dtype=bool)
+
+        for i in range(len(pb)):
+
+            candidates = np.where(
+                (~used)
+                & (gc == pc[i])
+                & (ious[i] >= iou_thr)
+            )[0]
+
+            if len(candidates) > 0:
+                j = candidates[np.argmax(ious[i][candidates])]
+                used[j] = True
+                tp += 1
+            else:
+                fp += 1
+
+        fn += int((~used).sum())
+
+    precision = tp / (tp + fp) if tp + fp > 0 else np.nan
+    recall = tp / (tp + fn) if tp + fn > 0 else np.nan
+
+    denominator = 2 * tp + fp + fn
+
+    f1 = (
+        2 * tp / denominator
+        if denominator > 0
+        else np.nan
+    )
+
+    return {
+        "precision": float(precision),
+        "recall": float(recall),
+        "f1": float(f1),
+        "tp": int(tp),
+        "fp": int(fp),
+        "fn": int(fn)
+    }
+
+
+def windowed_pr(preds, gts, win,
+                iou_thr=0.5, conf_thr=0.25):
+    """윈도우별 Precision, Recall, F1 계산."""
+
+    if len(preds) != len(gts):
+        raise ValueError("Prediction and GT length mismatch")
+
+    if win <= 0:
+        raise ValueError("Window size must be positive")
+
+    results = []
+
+    for s in range(0, len(preds) - win + 1, win):
+
+        metrics = evaluate_pr(
+            preds[s:s + win],
+            gts[s:s + win],
+            iou_thr=iou_thr,
+            conf_thr=conf_thr
+        )
+
+        results.append(metrics)
+
+    return results

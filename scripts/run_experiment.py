@@ -102,5 +102,54 @@ out = {"tag": a.tag, "args": vars(a), "win_map": wm.tolist(), "win_env": r["win_
 (ROOT / "results").mkdir(exist_ok=True); json.dump(out, open(ROOT / "results" / f"{a.tag}.json", "w"), indent=1)
 if a.method in ("A", "T"):                                                   # 감지기 학습/평가용 윈도우 특징 저장
     np.savez(ROOT / "results" / (f"winfeats_{a.split}.npz" if a.method == "A" else f"winfeats_T_{a.split}.npz"), feats=r["win_frame_feats"], win_map=wm, env=env)
+# Confidence-mAP analysis logs
+features = np.asarray(r["win_frame_feats"])
+
+if (
+    features.ndim == 3
+    and features.shape[2] == 7
+    and len(features) == len(wm) == len(env)
+    == len(r["win_precision"])
+    == len(r["win_recall"])
+    == len(r["win_f1"])
+    == len(r["win_tp"])
+    == len(r["win_fp"])
+    == len(r["win_fn"])
+):
+    np.savez(
+        ROOT / "results" / f"{a.tag}_confmap.npz",
+        feats=features,
+        win_map=wm,
+        env=env,
+        method=a.method,
+        seed=a.seed,
+        win=a.win,
+
+        # 신규 평가 지표
+        precision=r["win_precision"],
+        recall=r["win_recall"],
+        f1=r["win_f1"],
+        tp=r["win_tp"],
+        fp=r["win_fp"],
+        fn=r["win_fn"],
+
+        # 평가 기준
+        iou_thr=0.5,
+        conf_thr=0.25,
+
+        feature_names=[
+            "n_det",
+            "conf_mean",
+            "conf_std",
+            "topk_mean",
+            "topk_std",
+            "flicker",
+            "iou_loss"
+        ]
+    )
+
+    print("Confidence-mAP analysis data saved.")
+else:
+    print(f"Warning: window feature shape mismatch: {features.shape}")
 print(json.dumps({k: out[k] for k in ["tag", "map_all", "map_shift_windows", "map_fog_windows", "up_bytes", "down_bytes", "n_trigger", "lat_ms"]}, indent=1))
 print("이벤트:", out["events"])

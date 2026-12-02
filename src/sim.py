@@ -6,7 +6,7 @@ import numpy as np, cv2
 from .signals import FrameSignal, window_features, ALL_COLS
 from .selectors import STRATEGIES, frame_uncertainty, frame_embedding, frame_entropy
 from .env import env_signature, EnvRegistry
-from .mapeval import windowed_map
+from .mapeval import windowed_map, windowed_pr
 from .delta_codec import encode as codec_encode, decode as codec_decode
 
 
@@ -341,10 +341,33 @@ class StreamRunner:
         self.win_frames = []
 
     def result(self):
-        gts = self.gts if self.has_gt else None
-        return {"preds": self.preds, "gts": self.gts, "events": self.events, "up_bytes": self.up, "down_bytes": self.down,
-                "win_map": windowed_map(self.preds, self.gts, self.n_cls, self.win) if self.has_gt else np.array([]),
-                "win_frame_feats": np.stack(self.wff) if self.wff else None, "win_env": self.wenv, "lat_ms": float(np.mean(self.lat) * 1000), "edge_extra": self.edge_frames / max(len(self.preds), 1)}
+        win_map = windowed_map(
+            self.preds, self.gts, self.n_cls, self.win
+        ) if self.has_gt else np.array([])
+
+        win_pr = windowed_pr(
+            self.preds, self.gts, self.win,
+            iou_thr=0.5, conf_thr=0.25
+        ) if self.has_gt else []
+
+        return {
+            "preds": self.preds,
+            "gts": self.gts,
+            "events": self.events,
+            "up_bytes": self.up,
+            "down_bytes": self.down,
+            "win_map": win_map,
+            "win_precision": np.array([x["precision"] for x in win_pr]),
+            "win_recall": np.array([x["recall"] for x in win_pr]),
+            "win_f1": np.array([x["f1"] for x in win_pr]),
+            "win_tp": np.array([x["tp"] for x in win_pr]),
+            "win_fp": np.array([x["fp"] for x in win_pr]),
+            "win_fn": np.array([x["fn"] for x in win_pr]),
+            "win_frame_feats": np.stack(self.wff) if self.wff else None,
+            "win_env": self.wenv,
+            "lat_ms": float(np.mean(self.lat) * 1000),
+            "edge_extra": self.edge_frames / max(len(self.preds), 1)
+        }
 
 
 def run_stream(stream, detector, policy, server, selector="hybrid", budget=16, win=50, pool_size=100, apply_delay=50, rollback_margin=0.05,
