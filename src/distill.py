@@ -60,6 +60,9 @@ def _net_labels(lb, flip):
     lb[:, 1], lb[:, 2], lb[:, 3], lb[:, 4] = (1 - x if flip else x), y, w, h; return lb
 
 
+MICRO_BATCH = 16                                                                   # 한 번에 GPU 로 올리는 학생 입력 수의 상한(메모리 보호용, 손실·학습 동작은 그대로)
+
+
 def distill_train(student_model, teacher_model, frames, first_train, epochs=30, lr=3e-3, lrf=0.1, batch=8, tau=0.5, device="cpu", seed=0, box_w=1.0, log=None, labels=None, hard_w=0.0, aug=1,
                   mode="head", tone=False, lr_aff=5e-3, lr_tone=1e-2, uw=0.0):
     """student_model: ultralytics DetectionModel (nn.Module, 제자리 수정됨). frames: BGR 이미지 리스트. 반환: (마지막 손실, 톤 커브 매듭 (3,K) 또는 None).
@@ -101,17 +104,21 @@ def distill_train(student_model, teacher_model, frames, first_train, epochs=30, 
                 if crit is not None:
                     lb = _net_labels(labels[i], fl); bi += [j] * len(lb); bc += lb[:, :1].tolist(); bb += lb[:, 1:].tolist()
                 for k, m in enumerate(tmaps[i][fl]): ts[k].append(m)
-            x = torch.from_numpy(np.concatenate(xs)).to(dev); t_feats = [torch.cat(t) for t in ts]
             student.train()
             for mod in student.model[:first_train].modules():
                 if isinstance(mod, nn.BatchNorm2d): mod.eval()
             cs = 0.5 * (1 + math.cos(math.pi * step / max(total, 1)))
             for g in opt.param_groups: g["lr"] = g["base"] * (lrf + (1 - lrf) * cs)
-            s_feats = student(tc(x) if tc is not None else x); loss, lc, lb = distill_loss(s_feats, t_feats, reg, tau, box_w, uw)
-            if crit is not None:
-                bt = {"batch_idx": torch.tensor(bi, dtype=torch.float32, device=dev), "cls": torch.tensor(bc, dtype=torch.float32, device=dev).reshape(-1, 1), "bboxes": torch.tensor(bb, dtype=torch.float32, device=dev).reshape(-1, 4)}
-                hl, _ = crit(s_feats, bt); loss = loss + hard_w * hl.sum() / len(ids)
-            opt.zero_grad(); loss.backward(); torch.nn.utils.clip_grad_norm_(params, 10.0); opt.step(); step += 1; last = (float(loss), lc, lb)
+            mb = len(ids) if crit is not None else MICRO_BATCH                       # 큰 배치(리플레이 버퍼의 절반)가 GPU 메모리를 넘지 않도록 나눠 계산하고 기울기를 누적한다(전체 배치 평균 손실과 같은 효과)
+            opt.zero_grad(); tot, tlc, tlb = 0.0, 0.0, 0.0
+            for m0 in range(0, len(ids), mb):
+                x = torch.from_numpy(np.concatenate(xs[m0:m0 + mb])).to(dev); t_feats = [torch.cat(t[m0:m0 + mb]) for t in ts]; wgt = x.shape[0] / len(ids)
+                s_feats = student(tc(x) if tc is not None else x); loss, lc, lb = distill_loss(s_feats, t_feats, reg, tau, box_w, uw)
+                if crit is not None:
+                    bt = {"batch_idx": torch.tensor(bi, dtype=torch.float32, device=dev), "cls": torch.tensor(bc, dtype=torch.float32, device=dev).reshape(-1, 1), "bboxes": torch.tensor(bb, dtype=torch.float32, device=dev).reshape(-1, 4)}
+                    hl, _ = crit(s_feats, bt); loss = loss + hard_w * hl.sum() / len(ids)
+                (loss * wgt).backward(); tot += float(loss) * wgt; tlc += float(lc) * wgt; tlb += float(lb) * wgt
+            torch.nn.utils.clip_grad_norm_(params, 10.0); opt.step(); step += 1; last = (tot, tlc, tlb)
             if tc is not None: tc.project()
         if log and (ep + 1) % max(epochs // 5, 1) == 0: log(f"  distill ep {ep + 1}/{epochs} loss={last[0]:.3f} (cls {last[1]:.3f}, box {last[2]:.3f})")
     student.eval()
