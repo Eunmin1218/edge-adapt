@@ -223,11 +223,15 @@ class StreamRunner:
             if Ph:
                 hf, hb = wire([p["img"] for p in Ph], self.train_q); _apply(self.det, self.cur_adapter); dets = [self.det.infer(f) for f in [p["img"] for p in Ph]]
                 nbox = sum(len(d["boxes"]) for d in dets); self.up += hb + 9 * nbox; self.edge_frames += len(Ph); ho = (hf, [(d["boxes"], d["scores"], d["cls"]) for d in dets])
-        out = self.server(frames, env_id); env_after = env_id if self.use_registry else 0
+        self.events.append(("tx", t, int(nb), len(frames)))                          # 측정점 t_up: 업링크 바이트(JPEG 합), 전송 프레임 수
+        _ts = time.perf_counter(); out = self.server(frames, env_id); env_after = env_id if self.use_registry else 0
+        _li = getattr(self.server, "last_info", None) or {}
+        self.events.append(("srv", t, round(float(_li.get("sec", time.perf_counter() - _ts)), 2), int(_li.get("n_train", len(frames)))))   # t_srv_done 까지의 서버 소요(실측, 초)
         if isinstance(out, dict):
             out, nb = ((out, self.server.last_bytes) if getattr(self.server, "last_bytes", None) is not None else ship(out, getattr(self.det, "_base", None), self.codec))
             if not self.srv_verify: self.down += nb
             self.pending = {"handle": None, "ready_t": t + self.apply_delay, "ad": out, "env": env_after, "ho": ho, "nb": nb}
+            self.events.append(("rx", t + self.apply_delay, int(nb)))                  # t_down: 다운링크 바이트(어댑터 부호화 후). 시각은 적용 지연 모델 기준
         else: self.pending = {"handle": out, "ready_t": None, "ad": None, "env": env_after, "ho": ho, "nb": 0}
         self.events.append(("trigger", t, env_id, len(frames))); self.state = "adapting"
 
