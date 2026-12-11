@@ -8,13 +8,17 @@ def load_adapter_cfg(path=None):
     import json
     from .common import ROOT
     d = {"epochs": 60, "lr": 1e-2, "train_layers": 0, "tau": 0.5, "batch": 0, "lrf": 0.1, "trainer": "distill", "selector": "diversity",
-         "mode": "affine", "tone": 0, "alpha": 1.25, "lr_aff": 0.03, "lr_tone": 0.01, "aug": 0}      # batch 0 = 자동(증류: 프레임 수의 절반 → epoch 당 2스텝, 총 60스텝)
+         "mode": "affine", "tone": 0, "alpha": 1.25, "lr_aff": 0.03, "lr_tone": 0.01, "aug": 0, "idreg": 0.0}      # batch 0 = 자동(증류: 프레임 수의 절반 → epoch 당 2스텝, 총 60스텝)
     f = Path(path) if path else ROOT / "configs/adapter.json"
+    import os
     if f.exists(): d.update({k: v for k, v in json.load(open(f)).items() if k in d})
+    if os.environ.get("EA_IDREG"): d["idreg"] = float(os.environ["EA_IDREG"])
+    if os.environ.get("EA_CFG"): d.update(json.loads(os.environ["EA_CFG"]))
+    if os.environ.get("EA_ALPHA"): d["alpha"] = float(os.environ["EA_ALPHA"])
     return d
 
 
 def server_kwargs(cfg):
     """load_adapter_cfg 의 결과 -> AdapterServer 생성 인자 (selector 는 서버가 아니라 엣지 쪽 선별에 쓰이므로 제외)."""
-    keys = ("epochs", "lr", "train_layers", "tau", "batch", "lrf", "trainer", "mode", "tone", "alpha", "lr_aff", "lr_tone", "aug")
+    keys = ("epochs", "lr", "train_layers", "tau", "batch", "lrf", "trainer", "mode", "tone", "alpha", "lr_aff", "lr_tone", "aug", "idreg")
     kw = {k: cfg[k] for k in keys}; kw["tone"] = bool(kw["tone"]); return kw

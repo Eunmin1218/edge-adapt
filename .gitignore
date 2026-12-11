@@ -14,7 +14,7 @@ __pycache__/
 !models_toy/*.pt
 !models_toy/*.onnx
 
-# ?�시�?콘솔 ?�행 ?�출�?(모델·SHIFT ?�상 ?�함 ???�리지 ?�음)
+# 실시간 콘솔 실행 산출물 (모델·SHIFT 영상 포함 → 올리지 않음)
 live/
 *.zip
 recordings/

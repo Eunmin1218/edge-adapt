@@ -32,7 +32,7 @@ h1{font:600 13px var(--sans);letter-spacing:.14em;text-transform:uppercase;margi
 .row{display:grid;grid-template-columns:56px 1fr auto;gap:8px;padding:3px 10px;border-bottom:1px solid var(--line)}.row .t{color:var(--mute)}
 .pb{height:4px;background:#0b0905;border-radius:2px;overflow:hidden;margin-top:3px}.pb i{display:block;height:100%;background:var(--cloud)}
 .bottom{height:clamp(130px,19vh,200px)}
-.log{flex:1;min-height:0;overflow:auto;padding:4px 0;font:11px/1.5 var(--mono)}.ll{display:grid;grid-template-columns:62px 72px 1fr;gap:6px;padding:0 10px}.ll .t{color:var(--mute)}.ll .k{color:var(--cloud)}.ll .k.VERIFY{color:var(--ok)}.ll .k.BUNDLE{color:var(--dim)}.ll .k.ERROR{color:var(--bad)}
+.log{flex:1;min-height:0;overflow:auto;padding:4px 0;font:11px/1.5 var(--mono)}.ll{display:grid;grid-template-columns:62px 72px 1fr;gap:6px;padding:0 10px}.ll .t{color:var(--mute)}.ll .kk{color:var(--cloud)}.ll .kk.VERIFY{color:var(--ok)}.ll .kk.BUNDLE{color:var(--dim)}.ll .kk.ERROR{color:var(--bad)}
 @media (max-width:1150px){body{height:auto}.kpis{grid-template-columns:repeat(3,1fr)}.main{grid-template-columns:1fr}.gal{min-height:420px}}
 </style></head><body>
 <header><div class="ring"></div><h1>Cloud Server <small>· teacher yolo11m · adapter service</small></h1><span class="chip c" id="gpu">GPU</span><span class="chip idle" id="edges">0 edges</span><span class="sp"></span><span class="sub" id="up">uptime —</span></header>
@@ -81,7 +81,7 @@ function render(){const g=D.gpu||[],gl=g[g.length-1]||{},tr=D.traffic||[],now=D.
  const J=(D.jobs||[]).slice().reverse().map(j=>'<div class="row"><span class="t">TRAIN</span><span>'+j.id+' · env '+j.env+' · '+j.n+' frames'+(j.state==='training'?'<div class="pb"><i style="width:'+Math.min(100,100*(j.el||0)/40)+'%"></i></div>':'')+'</span><span class="chip '+(j.state==='done'?'ok':j.state==='training'?'c':'idle')+'">'+(j.state==='done'?j.sec+'s · '+j.kb+'KB':j.state==='training'?(j.el||0)+'s':j.state)+'</span></div>');
  const A=(D.agree||[]).slice().reverse().map(a=>'<div class="row"><span class="t">VERIFY</span><span>'+a.n+' held-out frames '+(a.tag||'')+'</span><span class="chip ok">'+a.a.toFixed(3)+'</span></div>');
  $('jobs').innerHTML=(J.concat(A)).join('')||'<div class="lg" style="padding:10px">no verification or training yet</div>';
- const L=D.log||[],el=$('log');const nl=L.filter(x=>x.ts>lastLog);if(nl.length){el.insertAdjacentHTML('beforeend',nl.map(x=>'<div class="ll"><span class="t">'+x.ts.toFixed(1)+'s</span><span class="k '+x.k+'">'+x.k+'</span><span>'+(x.e?'['+x.e+'] ':'')+String(x.s).replace(/</g,'&lt;')+'</span></div>').join(''));lastLog=nl[nl.length-1].ts;while(el.childElementCount>300)el.removeChild(el.firstChild);el.scrollTop=el.scrollHeight}
+ const L=D.log||[],el=$('log');const nl=L.filter(x=>x.ts>lastLog);if(nl.length){el.insertAdjacentHTML('beforeend',nl.map(x=>'<div class="ll"><span class="t">'+x.ts.toFixed(1)+'s</span><span class="kk '+x.k+'">'+x.k+'</span><span>'+(x.e?'['+x.e+'] ':'')+String(x.s).replace(/</g,'&lt;')+'</span></div>').join(''));lastLog=nl[nl.length-1].ts;while(el.childElementCount>300)el.removeChild(el.firstChild);el.scrollTop=el.scrollHeight}
  $('lc').textContent=L.length+' recent'}
 addEventListener('resize',render);
 </script></body></html>

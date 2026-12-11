@@ -31,7 +31,7 @@ from . import slog
 
 
 class AdapterServer:
-    def __init__(self, student_pt, base_onnx, teacher_pt, work, tau=0.5, epochs=10, lr=1e-3, device="auto", replay_max=300, imgsz=640, train_layers=0, batch=8, lrf=0.1, trainer="ultra", box_w=1.0, hard_w=0.0, aug=1, mode="head", tone=False, lr_aff=5e-3, lr_tone=1e-2, alpha=1.0, uw=0.0):
+    def __init__(self, student_pt, base_onnx, teacher_pt, work, tau=0.5, epochs=10, lr=1e-3, device="auto", replay_max=300, imgsz=640, train_layers=0, batch=8, lrf=0.1, trainer="ultra", box_w=1.0, hard_w=0.0, aug=1, mode="head", tone=False, lr_aff=5e-3, lr_tone=1e-2, alpha=1.0, uw=0.0, idreg=0.0):
         self.student_pt, self.work, self.tau, self.epochs, self.lr, self.device, self.replay_max, self.imgsz = Path(student_pt), Path(work), tau, epochs, lr, device, replay_max, imgsz
         if device == "auto":                                                  # GPU(NVIDIA)가 있으면 사용, 없으면 CPU
             import torch; device = 0 if torch.cuda.is_available() else "cpu"
@@ -40,7 +40,7 @@ class AdapterServer:
         self.base = onnx_inits(base_onnx); self.head_idx = len(YOLO(str(student_pt)).model.model) - 1     # 마지막 레이어 = Detect
         self.batch, self.lrf = batch, lrf                                     # 소수 프레임이므로 배치를 작게 해 epoch 당 학습 스텝을 늘린다 (스텝 수 = epochs x ceil(프레임 수 / batch))
         self.train_layers = train_layers; self.first_train = max(self.head_idx - train_layers, 0)         # 학습 시작 레이어 번호 (0 = 헤드만이 아니라 헤드 앞 train_layers 개 레이어도 학습)
-        assert trainer in ("ultra", "distill"); self.trainer, self.box_w, self.hard_w, self.aug = trainer, box_w, hard_w, aug; self.mode, self.tone, self.lr_aff, self.lr_tone, self.alpha, self.uw = mode, tone, lr_aff, lr_tone, alpha, uw     # ultra: Teacher 하드 라벨 + ultralytics 학습 / distill: Teacher 조밀 소프트 출력 증류 (src/distill.py)
+        assert trainer in ("ultra", "distill"); self.trainer, self.box_w, self.hard_w, self.aug = trainer, box_w, hard_w, aug; self.mode, self.tone, self.lr_aff, self.lr_tone, self.alpha, self.uw, self.idreg = mode, tone, lr_aff, lr_tone, alpha, uw, idreg     # ultra: Teacher 하드 라벨 + ultralytics 학습 / distill: Teacher 조밀 소프트 출력 증류 (src/distill.py)
         self.replay = {}; self.n_jobs = 0; self.last_info = {}
 
     def _teach_stats(self, frames):
@@ -89,6 +89,18 @@ class AdapterServer:
             m = iou_matrix(tb, eb) * (tc[:, None] == np.asarray(ec)[None, :]); vals.append(0.5 * float((m.max(1) >= iou_thr).mean() + (m.max(0) >= iou_thr).mean()))
         return float(np.mean(vals)) if vals else 1.0
 
+    def agreement_soft(self, frames, dets, conf=0.2):
+        """연속 Teacher 일치도: Teacher 박스(신뢰도>=conf)를 신뢰도로 가중하고 IoU 값 자체(짝지은 최대 IoU)를 쓰는 재현율, 엣지 박스를 자기 신뢰도로 가중한 정밀도의 평균. 임계값을 쓰는 agreement_f1 이 0.9~1.0 에서 포화해 후보를 못 가르는 문제를 줄인다."""
+        from .mapeval import iou_matrix
+        res = self.teacher.predict(frames, imgsz=self.imgsz, conf=conf, iou=0.5, device=self.device, verbose=False); vals = []
+        for r, (eb, es, ec) in zip(res, dets):
+            tb, tc, ts = r.boxes.xyxy.cpu().numpy(), r.boxes.cls.cpu().numpy().astype(int), r.boxes.conf.cpu().numpy().astype(float)
+            if len(tb) == 0 and len(eb) == 0: continue
+            if len(tb) == 0 or len(eb) == 0: vals.append(0.0); continue
+            m = iou_matrix(tb, eb) * (tc[:, None] == np.asarray(ec)[None, :]); es = np.asarray(es, float)
+            vals.append(0.5 * float((ts * m.max(1)).sum() / max(ts.sum(), 1e-9) + (es * m.max(0)).sum() / max(es.sum(), 1e-9)))
+        return float(np.mean(vals)) if vals else 1.0
+
     def agreement_map(self, frames, dets, iou_thrs=(0.5, 0.75)):
         """Teacher 박스를 정답으로 본 연속 mAP(IoU 0.5/0.75 평균). agreement_f1 은 임계값을 쓰는 점수라 후보와 현재 어댑터가 같은 값(특히 1.0 포화)으로 비기기 쉽지만, 이 점수는 신뢰도 순위까지 반영해 비김이 거의 없다.
         Teacher 박스가 전혀 없으면 agreement_f1 로 대체한다."""
@@ -128,7 +140,7 @@ class AdapterServer:
             L("REPLAY", f"env={env_id!s} 버퍼 {len(buf)}/{self.replay_max}프레임 (이번 업로드 {len(frames)}장 포함)")
             L("TRAIN", f"mode={self.mode} 학습 레이어 {self.first_train}~{self.head_idx} epochs={self.epochs} lr={self.lr} lrf={self.lrf} batch={self.batch or max(1, -(-len(buf) // 2))} tau={self.tau} aug={self.aug} device={self.device}"); tt = time.time()
             tuned = YOLO(str(self.student_pt)); _, knots = distill_train(tuned.model, self.teacher.model, [f for f, _ in buf], self.first_train, labels=[l for _, l in buf], hard_w=self.hard_w, aug=self.aug, epochs=self.epochs, lr=self.lr, lrf=self.lrf, batch=self.batch or max(1, -(-len(buf) // 2)), tau=self.tau, device=self.device, box_w=self.box_w,
-                                      mode=self.mode, tone=self.tone, lr_aff=self.lr_aff, lr_tone=self.lr_tone, uw=self.uw, log=lambda m: L("TRAIN", m.strip()))
+                                      mode=self.mode, tone=self.tone, lr_aff=self.lr_aff, lr_tone=self.lr_tone, uw=self.uw, idreg=self.idreg, log=lambda m: L("TRAIN", m.strip()))
             L("TRAIN", f"완료 {time.time() - tt:.1f}s"); shutil.rmtree(job, ignore_errors=True)
         else:
             tuned = self._train_ultra(job, frames, env_id); buf = self.replay[env_id]
