@@ -20,8 +20,7 @@ def unpack(raw, base=None):
     return {k: z[k].astype(np.float32) for k in z.files}
 
 
-def create_app(adapt_fn, agree_fn=None, base=None, codec="auto", agree_fns=None):
-    """agree_fns: {"recall"|"f1"|"map": 함수} — 엣지가 /v1/probe 에 metric 을 지정하면 그 일치도 함수를 쓴다(서버 검증 sv_f1/sv_map 용). 없으면 agree_fn."""
+def create_app(adapt_fn, agree_fn=None, base=None, codec="auto"):
     from . import slog
     app = FastAPI(title="edge-adapt server"); jobs, store = {}, {}; tot = {}      # tot[client] = [업로드 바이트, 다운로드 바이트, 적응 작업 수]
     lock = threading.Lock()                                  # GPU 학습은 한 번에 하나만 실행
@@ -58,16 +57,15 @@ def create_app(adapt_fn, agree_fn=None, base=None, codec="auto", agree_fns=None)
         return {"job": job, "n": len(frames)}
 
     @app.post("/v1/probe")
-    async def probe(dets: str = Form(...), metric: str = Form("recall"), files: list[UploadFile] = File(...)):
+    async def probe(dets: str = Form(...), files: list[UploadFile] = File(...)):
         """EdgeSync-lite 용: 엣지가 보낸 프레임과 엣지 탐지 결과를 서버 Teacher 와 비교해 일치도(0~1)를 돌려준다."""
-        fn = (agree_fns or {}).get(metric) or agree_fn
-        if fn is None: raise HTTPException(501, "agree_fn 이 설정되지 않음")
+        if agree_fn is None: raise HTTPException(501, "agree_fn 이 설정되지 않음")
         import json
         frames = [cv2.imdecode(np.frombuffer(await f.read(), np.uint8), cv2.IMREAD_COLOR) for f in files]
         d = [(np.array(x["boxes"], float).reshape(-1, 4), np.array(x["scores"], float), np.array(x["cls"], int)) for x in json.loads(dets)]
         with lock:
-            ag = float(fn(frames, d))
-        slog.log("PROBE", f"일치도 질의({metric}) 프레임 {len(frames)}장 → Teacher 박스 대비 엣지 일치도 {ag:.3f}"); return {"agreement": ag}
+            ag = float(agree_fn(frames, d))
+        slog.log("PROBE", f"일치도 질의 프레임 {len(frames)}장 → Teacher 박스 대비 엣지 일치도 {ag:.3f}"); return {"agreement": ag}
 
     @app.get("/v1/jobs/{job}")
     def job_state(job: str):

@@ -16,6 +16,9 @@ from src.mapeval import evaluate
 from src.server_core import onnx_inits
 from src.api import unpack
 from src.v7_agent import make_v7_runner
+from src.stat_align import StatAligner
+_sig0 = StatAligner.signature
+StatAligner.signature = lambda self, frames: frames['__sig__'] if isinstance(frames, dict) and '__sig__' in frames else _sig0(self, frames)   # 서버가 미리 계산해 보낸 저장 어댑터 서명
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--server', required=True); ap.add_argument('--token', required=True)
@@ -163,7 +166,8 @@ def _box(b, s, c, thr=0.3):
 
 
 def _map(P, G):
-    try: return round(float(evaluate(P, G, len(CLASSES))['map50']), 4)
+    try:
+        v = float(evaluate(P, G, len(CLASSES))['map50']); return None if v != v else round(v, 4)   # 정답 상자가 없는 윈도우는 NaN → None (화면 JSON 오류 방지)
     except Exception: return None
 
 

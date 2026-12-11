@@ -82,7 +82,15 @@ def bundle_code(req: Request):
         with zipfile.ZipFile(b, 'w', zipfile.ZIP_DEFLATED) as z:
             files = glob.glob('src/*.py') + glob.glob('configs/*.json') + glob.glob('data/src60/*.jpg') + \
                 ['models/student.onnx', 'models/student.pt', 'results/envad_dev_g1.pkl', 'scripts/edge_live.py', 'scripts/edge_ui.html']
-            for f in files: z.write(f, f)
+            for f in files:
+                if f.endswith('envad_dev_g1.pkl'): continue
+                z.write(f, f)
+            # 저장 어댑터 파일(213MB)은 서명 계산용 원본 프레임을 담고 있다. 엣지와 같은 StatAligner(같은 학생 모델·같은 소스 60장)로 서명을 미리 계산해 서명+어댑터만 보낸다
+            import pickle
+            from src.stat_align import StatAligner
+            _c = [cv2.imread(f) for f in sorted(glob.glob('data/src60/*.jpg'))]; _src = [_c[i] for i in np.linspace(0, len(_c) - 1, 60).astype(int)]
+            _sa = StatAligner('models/student.pt', _src)
+            z.writestr('results/envad_dev_g1.pkl', pickle.dumps([(e_, {'__sig__': _sa.signature(fr_)}, ad_) for e_, fr_, ad_ in pickle.load(open('results/envad_dev_g1.pkl', 'rb'))]))
         _BUNDLE['code'] = b.getvalue()
     log('BUNDLE', 'edge code bundle %.1f MB' % (len(_BUNDLE['code']) / 1e6)); traffic(0, len(_BUNDLE['code']))
     return Response(_BUNDLE['code'], media_type='application/zip')
