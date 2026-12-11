@@ -26,4 +26,4 @@ t0 = time.time(); srv = AdapterServer(M / "student.pt", M / "student.onnx", M / 
 slog.log("BOOT", f"모델 폴더={a.models} · Student/Teacher 로드 {time.time() - t0:.1f}s · device={srv.device} · tau={a.tau} · epochs={a.epochs} · lr={cfg['lr']} · batch={cfg['batch']} · trainer={cfg['trainer']} · mode={cfg['mode']} α={cfg['alpha']} · 학습 레이어={cfg['train_layers']} · codec={a.codec}")
 slog.log("BOOT", f"http://{a.host}:{a.port} 대기 중 · 엣지는 --server http://<이 컴퓨터 주소>:{a.port} 로 접속 · 로그 파일 {a.log}")
 if a.host != "127.0.0.1": slog.log("WARN", "0.0.0.0 으로 열렸습니다. 인증이 없으니 신뢰하는 네트워크(같은 Wi-Fi/핫스팟)에서만 쓰고, 끝나면 서버를 끄세요.")
-uvicorn.run(create_app(srv, srv.agreement, base=srv.base, codec=a.codec), host=a.host, port=a.port, log_level="warning")
+uvicorn.run(create_app(srv, srv.agreement, base=srv.base, codec=a.codec, agree_fns={"recall": srv.agreement, "f1": srv.agreement_f1, "map": srv.agreement_map}), host=a.host, port=a.port, log_level="warning")

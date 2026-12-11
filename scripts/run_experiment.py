@@ -17,7 +17,7 @@ from src.signals import ALL_COLS, CONF_COLS, TEMP_COLS
 from src.mapeval import evaluate
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--split", default="eval", choices=["eval", "detector_train"]); ap.add_argument("--method", required=True, choices=["A", "B", "C", "D", "AMS", "RECL", "ES", "T", "E", "E+", "V7"])
+ap.add_argument("--split", default="eval", choices=["eval", "detector_train", "eval_recur"]); ap.add_argument("--method", required=True, choices=["A", "B", "C", "D", "AMS", "RECL", "ES", "T", "E", "E+", "V7"])
 ap.add_argument("--selector", default=None, help="기본: configs/adapter.json 의 selector (tune_adapter.py 가 선택), 없으면 diversity"); ap.add_argument("--budget", type=int, default=16); ap.add_argument("--seed", type=int, default=0)
 ap.add_argument("--win", type=int, default=50); ap.add_argument("--period", type=int, default=200)
 ap.add_argument("--delay", type=int, default=50, help="학습+다운로드 지연(프레임). 서버 학습 시간 실측으로 정한다")
@@ -28,6 +28,7 @@ ap.add_argument("--tau", type=float, default=None, help="Teacher 의사 라벨 �
 ap.add_argument("--theta", type=float, default=0.15, help="ES: Teacher 일치도 하락(긴급도) 임계값"); ap.add_argument("--probe-n", type=int, default=4, help="ES: 윈도우마다 서버 Teacher 로 보내는 프로브 프레임 수")
 ap.add_argument("--device", default="auto", help="서버 학습·Teacher 추론 장치: auto | cpu | 0"); ap.add_argument("--env-thr", type=float, default=0.08, help="환경 서명 거리 임계값 (scripts/env_sig_check.py 로 정한다)")
 ap.add_argument("--edge-delay", type=int, default=13, help="V7: 엣지 통계 정렬 계산 지연(프레임)"); ap.add_argument("--codec", default="pack4", help="V7: 어댑터 부호화 pack4 | pack16"); ap.add_argument("--es-codec", default="auto", help="ES 의 어댑터 부호화(공정 비교용: pack4 를 주면 V7 과 같은 4비트 압축을 ES 에도 적용)"); ap.add_argument("--force", action="store_true", help="이미 results/<tag>.json 이 있어도 다시 실행 (기본: 건너뜀 — 끊긴 실험을 이어서 돌리기 위함)")
+ap.add_argument("--v7opt", default="", help="V7 전용 단계·구성요소 ablation. 예) stage=S1 | stage=S2 | stage=S3 | lf_verify=False | fc_margin=None | heldout=False | verify_edge=False. 쉼표로 여러 개. S1=엣지 통계정렬만(서버·레지스트리 없음), S2=S1+레지스트리 재사용, S3=전체")
 a = ap.parse_args()
 a.tau_explicit = a.tau is not None            # 민감도 실험(--tau 직접 지정)인지 표시
 from src.server_core import load_adapter_cfg
@@ -39,7 +40,10 @@ SRV_KW = {**server_kwargs(_cfg), "tau": a.tau, "epochs": a.epochs, "lr": a.lr, "
 if (ROOT / "results" / f"{a.tag}.json").exists() and not a.force: print(f"건너뜀: results/{a.tag}.json 이 이미 있습니다 (--force 로 재실행)"); sys.exit(0)
 
 cols = {"all": ALL_COLS, "conf": CONF_COLS, "temp": TEMP_COLS}[a.cols]
-segs = json.load(open(ROOT / "configs/streams.json"))[a.split]
+_S = json.load(open(ROOT / "configs/streams.json"))
+if a.split == "eval_recur":                  # 같은 비·밤 시퀀스를 한 번 더 이어 붙임(복귀 환경 → 레지스트리 재사용 측정용). 같은 프레임이므로 보고서에 명시한다
+    segs = _S["eval"] + [_S["eval"][1], _S["eval"][2], _S["eval"][3], _S["eval"][4]]
+else: segs = _S[a.split]
 stream = load_stream(ROOT / "data/yolo" / ("stream_train" if a.split == "detector_train" else "stream_eval"), segs, multiple=a.win)
 print(f"스트림 {len(stream)} 프레임, 구간 {[(s[1], s[2]) for s in segs]}")
 
@@ -77,8 +81,16 @@ if a.method == "V7":                                                          # 
     from src.v7_agent import make_v7_runner
     _tr = load_stream(ROOT / "data/yolo/stream_train", json.load(open(ROOT / "configs/streams.json"))["detector_train"], multiple=a.win); _clear = [it["img"] for it in _tr if it["env"] == "clear"]
     _src = [_clear[i] for i in np.linspace(0, len(_clear) - 1, 60).astype(int)]
-    server = AdapterServer(ROOT / "models/student.pt", ROOT / "models/student.onnx", ROOT / "models/teacher.pt", ROOT / "runs/server_work" / a.tag, device=a.device, **SRV_KW)
-    _rn = make_v7_runner(det, ROOT / "models/student.pt", _src, server, budget=a.budget, win=a.win, edge_delay=a.edge_delay, codec=a.codec, apply_delay=a.delay, seed=a.seed)
+    import ast
+    _PRE = {"S1": dict(no_server=True, use_registry=False), "S2": dict(no_server=True, use_registry=True), "S3": {}}
+    _o = {}
+    for _kv in filter(None, a.v7opt.split(",")):
+        _k, _v = _kv.split("=", 1)
+        if _k == "stage": _o.update(_PRE[_v])
+        else: _o[_k] = ast.literal_eval(_v)
+    _no_server = _o.pop("no_server", False)
+    server = None if _no_server else AdapterServer(ROOT / "models/student.pt", ROOT / "models/student.onnx", ROOT / "models/teacher.pt", ROOT / "runs/server_work" / a.tag, device=a.device, **SRV_KW)
+    _rn = make_v7_runner(det, ROOT / "models/student.pt", _src, server, budget=a.budget, win=a.win, edge_delay=a.edge_delay, codec=a.codec, apply_delay=a.delay, seed=a.seed, **_o)
     for it in stream: _rn.step(it["img"], it["gt"], it["env"])
     r = _rn.result()
 else:

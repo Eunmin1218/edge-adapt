@@ -9,7 +9,7 @@
 증강: Teacher 는 원본(좌우 반전만), Student 는 강한 색·밝기·잡음 증강을 본다 (Unbiased Teacher / Mean Teacher 계열의 weak-to-strong 일관성).
       기하 변환은 좌우 반전만 써서 조밀 출력의 위치가 Teacher 와 1:1 로 대응한다. 에폭마다 새 증강이 나오므로 소수 프레임이 여러 장처럼 쓰인다.
 Teacher 와 Student 는 같은 스트라이드·reg_max 구조여야 한다 (YOLO11 계열은 크기만 다르다)."""
-import math, numpy as np, cv2, torch, torch.nn as nn, torch.nn.functional as F
+import math, os, numpy as np, cv2, torch, torch.nn as nn, torch.nn.functional as F
 from .onnx_detector import preprocess
 from .common import NET_H, NET_W, IMG_H, IMG_W, PAD_Y
 
@@ -60,8 +60,11 @@ def _net_labels(lb, flip):
     lb[:, 1], lb[:, 2], lb[:, 3], lb[:, 4] = (1 - x if flip else x), y, w, h; return lb
 
 
+MICRO_BATCH = 16                                                                   # 한 번에 GPU 로 올리는 학생 입력 수의 상한(메모리 보호용, 손실·학습 동작은 그대로)
+
+
 def distill_train(student_model, teacher_model, frames, first_train, epochs=30, lr=3e-3, lrf=0.1, batch=8, tau=0.5, device="cpu", seed=0, box_w=1.0, log=None, labels=None, hard_w=0.0, aug=1,
-                  mode="head", tone=False, lr_aff=5e-3, lr_tone=1e-2, uw=0.0):
+                  mode="head", tone=False, lr_aff=5e-3, lr_tone=1e-2, uw=0.0, idreg=0.0):
     """student_model: ultralytics DetectionModel (nn.Module, 제자리 수정됨). frames: BGR 이미지 리스트. 반환: (마지막 손실, 톤 커브 매듭 (3,K) 또는 None).
     mode: 'head' = first_train 번호 이상의 레이어 가중치만 학습 (융합 전 모델, 그 앞 레이어의 BN 통계는 고정)
           'affine' = 모든 합성곱 출력 채널의 배율·이동만 학습 (src/adapt_modules.py, 융합 모델, 학습 후 가중치에 접음)
@@ -78,6 +81,7 @@ def distill_train(student_model, teacher_model, frames, first_train, epochs=30, 
         for mod in student.model[first_train:]:
             for p in mod.parameters(): p.requires_grad_(True); hp.append(p)
         groups.append({"params": hp, "lr": lr, "base": lr})
+    ap_ = []
     if use_aff: ap_ = attach_affine(student); [p.to(dev) for p in ap_]; groups.append({"params": ap_, "lr": lr_aff, "base": lr_aff})
     tc = ToneCurve().to(dev) if tone else None
     if tc is not None: groups.append({"params": [tc.knots], "lr": lr_tone, "base": lr_tone})
@@ -90,7 +94,7 @@ def distill_train(student_model, teacher_model, frames, first_train, epochs=30, 
     tmaps = []                                                                      # Teacher 출력은 (프레임, 반전 여부)마다 한 번만 계산
     for x, xf in zip(base, flipped):
         tmaps.append([_teacher_maps(teacher, torch.from_numpy(v).to(dev)) for v in (x, xf)])
-    opt = torch.optim.AdamW(groups, weight_decay=0.0); n = len(frames); steps_per = math.ceil(n / batch); total = epochs * steps_per; step = 0; last = (0.0, 0.0, 0.0)
+    opt = torch.optim.AdamW(groups, weight_decay=0.0); n_all = len(frames); _h = int(n_all * float(os.environ.get('EA_ESHOLD', '0') or 0)) if n_all >= 8 else 0; n = n_all - _h; best_l, best_p = 1e9, None; steps_per = math.ceil(n / batch); total = epochs * steps_per; step = 0; last = (0.0, 0.0, 0.0)
     for ep in range(epochs):
         order = rng.permutation(n)
         for b0 in range(0, n, batch):
@@ -101,19 +105,32 @@ def distill_train(student_model, teacher_model, frames, first_train, epochs=30, 
                 if crit is not None:
                     lb = _net_labels(labels[i], fl); bi += [j] * len(lb); bc += lb[:, :1].tolist(); bb += lb[:, 1:].tolist()
                 for k, m in enumerate(tmaps[i][fl]): ts[k].append(m)
-            x = torch.from_numpy(np.concatenate(xs)).to(dev); t_feats = [torch.cat(t) for t in ts]
             student.train()
             for mod in student.model[:first_train].modules():
                 if isinstance(mod, nn.BatchNorm2d): mod.eval()
             cs = 0.5 * (1 + math.cos(math.pi * step / max(total, 1)))
             for g in opt.param_groups: g["lr"] = g["base"] * (lrf + (1 - lrf) * cs)
-            s_feats = student(tc(x) if tc is not None else x); loss, lc, lb = distill_loss(s_feats, t_feats, reg, tau, box_w, uw)
-            if crit is not None:
-                bt = {"batch_idx": torch.tensor(bi, dtype=torch.float32, device=dev), "cls": torch.tensor(bc, dtype=torch.float32, device=dev).reshape(-1, 1), "bboxes": torch.tensor(bb, dtype=torch.float32, device=dev).reshape(-1, 4)}
-                hl, _ = crit(s_feats, bt); loss = loss + hard_w * hl.sum() / len(ids)
-            opt.zero_grad(); loss.backward(); torch.nn.utils.clip_grad_norm_(params, 10.0); opt.step(); step += 1; last = (float(loss), lc, lb)
+            mb = len(ids) if crit is not None else MICRO_BATCH                       # 큰 배치(리플레이 버퍼의 절반)가 GPU 메모리를 넘지 않도록 나눠 계산하고 기울기를 누적한다(전체 배치 평균 손실과 같은 효과)
+            opt.zero_grad(); tot, tlc, tlb = 0.0, 0.0, 0.0
+            for m0 in range(0, len(ids), mb):
+                x = torch.from_numpy(np.concatenate(xs[m0:m0 + mb])).to(dev); t_feats = [torch.cat(t[m0:m0 + mb]) for t in ts]; wgt = x.shape[0] / len(ids)
+                s_feats = student(tc(x) if tc is not None else x); loss, lc, lb = distill_loss(s_feats, t_feats, reg, tau, box_w, uw)
+                if crit is not None:
+                    bt = {"batch_idx": torch.tensor(bi, dtype=torch.float32, device=dev), "cls": torch.tensor(bc, dtype=torch.float32, device=dev).reshape(-1, 1), "bboxes": torch.tensor(bb, dtype=torch.float32, device=dev).reshape(-1, 4)}
+                    hl, _ = crit(s_feats, bt); loss = loss + hard_w * hl.sum() / len(ids)
+                if idreg > 0 and ap_: loss = loss + idreg * sum(q.pow(2).mean() for q in ap_) / len(ap_)
+                (loss * wgt).backward(); tot += float(loss) * wgt; tlc += float(lc) * wgt; tlb += float(lb) * wgt
+            torch.nn.utils.clip_grad_norm_(params, 10.0); opt.step(); step += 1; last = (tot, tlc, tlb)
             if tc is not None: tc.project()
+        if _h > 0 and ap_:
+            with torch.no_grad():
+                student.eval(); hl_ = 0.0
+                for i in range(n, n_all):
+                    l_, _, _ = distill_loss(student(torch.from_numpy(base[i]).to(dev)), list(tmaps[i][0]), reg, tau, box_w, uw); hl_ += float(l_)
+            if hl_ < best_l: best_l, best_p = hl_, [q.detach().clone() for q in ap_]
         if log and (ep + 1) % max(epochs // 5, 1) == 0: log(f"  distill ep {ep + 1}/{epochs} loss={last[0]:.3f} (cls {last[1]:.3f}, box {last[2]:.3f})")
+    if best_p is not None:
+        for q, b_ in zip(ap_, best_p): q.data.copy_(b_)
     student.eval()
     if use_aff: fold_affine(student)
     return last, (tc.knots.detach().cpu().numpy().astype(np.float32) if tc is not None else None)

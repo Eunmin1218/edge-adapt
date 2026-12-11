@@ -13,3 +13,9 @@ __pycache__/
 !models_toy/
 !models_toy/*.pt
 !models_toy/*.onnx
+
+# 실시간 콘솔 실행 산출물 (모델·SHIFT 영상 포함 → 올리지 않음)
+live/
+*.zip
+recordings/
+_push/

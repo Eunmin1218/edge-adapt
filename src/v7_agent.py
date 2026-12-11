@@ -1,3 +1,4 @@
+import os
 """제안 방법(V7q)의 엣지 에이전트를 조립한다. scripts/toy_e2e.py 의 `V7q` 실험과 같은 설정이며, 실시간 데모(scripts/demo.py)와 시험이 함께 쓴다.
 구성: (1) T0 휘도 CUSUM 으로 켜지는 입력 정합 (2) 엣지 통계 정렬 + 환경 서명 레지스트리 + 10프레임 빠른 점검 (3) 라벨 없는 검증(평균 신뢰도)
       (4) 뒤집기 일관성이 소스 기준보다 0.04 넘게 낮을 때만 서버 정련 요청 (5) 서버 어댑터는 학습에 쓰지 않은 프레임으로 검증 후 적용."""
@@ -19,5 +20,9 @@ def make_v7_runner(det, student_pt, source_frames, server=None, budget=8, win=50
               edge_fn=lambda fr: sa.adapter(fr, B, 1.0)[0], edge_sig=lambda fr: sa.signature(fr), env_thr=0.25, sig_thr=0.25, fast_margin=0.1, fast_n=10, verify_edge=True,
               agree_thr=0.85, confirm=False, min_post=30, gate_margin=9.0,
               t0=t0_params(list(source_frames)), lf_verify=True, fc_margin=0.04, probe_n=6, probe_q=40, codec=codec, heldout=True, edge_delay=edge_delay)
+    pre_reg = extra.pop('pre_reg', None) or os.environ.get('EA_PREREG')
     kw.update(extra)
-    return StreamRunner(det, Policy("none"), server, **kw)
+    rn = StreamRunner(det, Policy("none"), server, **kw)
+    if pre_reg:
+        import pickle; _pk = pickle.load(open(pre_reg, 'rb')); rn._pre = [(sa.signature(fr_), ad_) for _, fr_, ad_ in _pk]; rn._pre_names = [e_ for e_, _, _ in _pk]; rn._orc = {e_: ad_ for e_, _, ad_ in _pk} if __import__('os').environ.get('EA_ORACLE') else None
+    return rn

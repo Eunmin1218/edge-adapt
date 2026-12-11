@@ -1,0 +1,82 @@
+12:14:52.261 | BOOT   | 모델 폴더=models_toy · Student/Teacher 로드 0.2s · device=cpu · tau=0.5 · epochs=60 · lr=0.01 · batch=0 · trainer=distill · mode=affine α=1.25 · 학습 레이어=0 · codec=pack4
+12:14:52.262 | BOOT   | http://127.0.0.1:8000 대기 중 · 엣지는 --server http://<이 컴퓨터 주소>:8000 로 접속 · 로그 파일 logs/server.log
+12:16:20.961 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 0.917
+12:16:48.545 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 1.000
+12:17:10.745 | RECV   | [e831e51e] client=ours env=1 프레임 8장 640x400 JPEG 715.9KB · 누적 업 715.9KB · 적응 요청 1회
+12:17:11.170 | TEACH  | [job0001] 의사 라벨 tau=0.5: 8프레임 → 박스 35개 (프레임당 4.4, 0개인 프레임 0) 평균 신뢰도 0.970 클래스 {pedestrian:13, car:8, truck:3, bus:8, motorcycle:1, bicycle:2}
+12:17:11.452 | REPLAY | [job0001] env=ours:1 버퍼 8/300프레임 (이번 업로드 8장 포함)
+12:17:11.452 | TRAIN  | [job0001] mode=affine 학습 레이어 23~23 epochs=60 lr=0.01 lrf=0.1 batch=4 tau=0.5 aug=0 device=cpu
+12:17:21.055 | TRAIN  | [job0001] distill ep 12/60 loss=1.047 (cls 1.023, box 0.024)
+12:17:29.036 | TRAIN  | [job0001] distill ep 24/60 loss=0.923 (cls 0.909, box 0.014)
+12:17:38.043 | TRAIN  | [job0001] distill ep 36/60 loss=0.976 (cls 0.965, box 0.011)
+12:17:46.885 | TRAIN  | [job0001] distill ep 48/60 loss=0.900 (cls 0.890, box 0.011)
+12:17:55.014 | TRAIN  | [job0001] distill ep 60/60 loss=0.941 (cls 0.933, box 0.008)
+12:17:55.025 | TRAIN  | [job0001] 완료 43.6s
+12:17:56.052 | EXPORT | [job0001] merged.pt → ONNX 1.0s
+12:17:56.064 | DELTA  | [job0001] base 대비 변화 텐서 174개 · 평균 상대변화 0.2364 · 최대 0.564 · 상위3 {model.23.cv2.1.1.conv.b:0.564, model.23.cv2.2.2.b:0.510, model.23.cv2.1.0.conv.b:0.509}
+12:17:56.064 | DONE   | [job0001] 총 45.3s · 학습 프레임 8 · 어댑터 텐서 174개 9.855MB(FP32 원본)
+12:17:56.084 | CODEC  | [e831e51e] codec=pack4 FP32 10091.0KB → 8.4KB (÷1207.4) 0.02s
+12:17:56.084 | DONE   | [e831e51e] 작업 종료 45.3s · 엣지가 `GET /v1/adapters/envours_1_e831e51e` 로 받아가길 대기
+12:17:56.205 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 0.583
+12:17:56.371 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 0.562
+12:17:56.580 | RECV   | [68b89384] client=edgesync env=0 프레임 8장 640x400 JPEG 342.0KB · 누적 업 342.0KB · 적응 요청 1회
+12:17:56.690 | SEND   | envours_1_e831e51e 8.4KB → 엣지 · 누적 다운 8.4KB
+12:17:56.900 | TEACH  | [job0002] 의사 라벨 tau=0.5: 8프레임 → 박스 29개 (프레임당 3.6, 0개인 프레임 0) 평균 신뢰도 0.987 클래스 {pedestrian:3, car:10, truck:6, bus:4, motorcycle:3, bicycle:3}
+12:17:56.944 | REPLAY | [job0002] env=edgesync:0 버퍼 8/300프레임 (이번 업로드 8장 포함)
+12:17:56.945 | TRAIN  | [job0002] mode=affine 학습 레이어 23~23 epochs=60 lr=0.01 lrf=0.1 batch=4 tau=0.5 aug=0 device=cpu
+12:18:07.380 | TRAIN  | [job0002] distill ep 12/60 loss=0.959 (cls 0.946, box 0.013)
+12:18:16.324 | TRAIN  | [job0002] distill ep 24/60 loss=0.872 (cls 0.863, box 0.009)
+12:18:25.458 | TRAIN  | [job0002] distill ep 36/60 loss=0.745 (cls 0.738, box 0.007)
+12:18:33.761 | TRAIN  | [job0002] distill ep 48/60 loss=0.788 (cls 0.781, box 0.006)
+12:18:42.256 | TRAIN  | [job0002] distill ep 60/60 loss=0.765 (cls 0.759, box 0.005)
+12:18:42.267 | TRAIN  | [job0002] 완료 45.3s
+12:18:43.222 | EXPORT | [job0002] merged.pt → ONNX 0.9s
+12:18:43.229 | DELTA  | [job0002] base 대비 변화 텐서 174개 · 평균 상대변화 0.2404 · 최대 0.661 · 상위3 {model.23.cv2.0.2.b:0.661, model.23.cv2.1.0.conv.b:0.633, model.23.cv2.2.2.b:0.621}
+12:18:43.229 | DONE   | [job0002] 총 46.6s · 학습 프레임 8 · 어댑터 텐서 174개 9.855MB(FP32 원본)
+12:18:43.248 | CODEC  | [68b89384] codec=pack4 FP32 10091.0KB → 8.4KB (÷1201.1) 0.02s
+12:18:43.249 | DONE   | [68b89384] 작업 종료 46.7s · 엣지가 `GET /v1/adapters/envedgesync_0_68b89384` 로 받아가길 대기
+12:18:43.393 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 0.312
+12:18:43.471 | SEND   | envedgesync_0_68b89384 8.4KB → 엣지 · 누적 다운 16.8KB
+12:18:56.406 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 0.917
+12:19:19.611 | RECV   | [c4d8fb99] client=ours env=2 프레임 8장 640x400 JPEG 240.3KB · 누적 업 956.1KB · 적응 요청 2회
+12:19:20.006 | TEACH  | [job0003] 의사 라벨 tau=0.5: 8프레임 → 박스 30개 (프레임당 3.8, 0개인 프레임 0) 평균 신뢰도 0.962 클래스 {pedestrian:4, car:7, truck:6, bus:3, motorcycle:3, bicycle:7}
+12:19:20.051 | REPLAY | [job0003] env=ours:2 버퍼 8/300프레임 (이번 업로드 8장 포함)
+12:19:20.052 | TRAIN  | [job0003] mode=affine 학습 레이어 23~23 epochs=60 lr=0.01 lrf=0.1 batch=4 tau=0.5 aug=0 device=cpu
+12:19:30.158 | TRAIN  | [job0003] distill ep 12/60 loss=1.222 (cls 1.190, box 0.031)
+12:19:38.386 | TRAIN  | [job0003] distill ep 24/60 loss=0.942 (cls 0.924, box 0.018)
+12:19:49.250 | TRAIN  | [job0003] distill ep 36/60 loss=1.001 (cls 0.991, box 0.011)
+12:20:00.423 | TRAIN  | [job0003] distill ep 48/60 loss=0.950 (cls 0.940, box 0.010)
+12:20:08.585 | TRAIN  | [job0003] distill ep 60/60 loss=0.932 (cls 0.918, box 0.013)
+12:20:08.597 | TRAIN  | [job0003] 완료 48.5s
+12:20:09.499 | EXPORT | [job0003] merged.pt → ONNX 0.9s
+12:20:09.508 | DELTA  | [job0003] base 대비 변화 텐서 174개 · 평균 상대변화 0.2395 · 최대 0.656 · 상위3 {model.23.cv2.0.2.b:0.656, model.23.cv2.1.0.conv.b:0.622, model.22.m.0.cv1.conv.b:0.552}
+12:20:09.510 | DONE   | [job0003] 총 49.9s · 학습 프레임 8 · 어댑터 텐서 174개 9.855MB(FP32 원본)
+12:20:09.538 | CODEC  | [c4d8fb99] codec=pack4 FP32 10091.0KB → 8.4KB (÷1198.1) 0.03s
+12:20:09.538 | DONE   | [c4d8fb99] 작업 종료 49.9s · 엣지가 `GET /v1/adapters/envours_2_c4d8fb99` 로 받아가길 대기
+12:20:09.654 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 0.950
+12:20:09.847 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 0.875
+12:20:11.244 | SEND   | envours_2_c4d8fb99 8.4KB → 엣지 · 누적 다운 25.2KB
+12:20:37.145 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 1.000
+12:21:03.841 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 1.000
+12:21:30.782 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 1.000
+12:22:02.243 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 1.000
+12:22:33.686 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 1.000
+12:23:00.429 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 1.000
+12:23:28.233 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 1.000
+12:23:55.007 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 1.000
+12:24:21.594 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 1.000
+12:24:53.070 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 1.000
+12:25:19.778 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 1.000
+12:25:46.611 | PROBE  | 일치도 질의 프레임 4장 → Teacher 박스 대비 엣지 일치도 1.000
+13:08:28.778 | BOOT   | 모델 폴더=models_toy · Student/Teacher 로드 0.3s · device=cpu · tau=0.5 · epochs=30 · lr=0.01 · batch=0 · trainer=distill · mode=affine α=1.0 · 학습 레이어=0 · codec=pack4
+13:08:28.779 | BOOT   | http://127.0.0.1:62807 대기 중 · 엣지는 --server http://<이 컴퓨터 주소>:62807 로 접속 · 로그 파일 logs/server.log
+13:09:52.266 | PROBE  | 일치도 질의(recall) 프레임 4장 → Teacher 박스 대비 엣지 일치도 0.917
+13:10:07.819 | PROBE  | 일치도 질의(recall) 프레임 4장 → Teacher 박스 대비 엣지 일치도 1.000
+13:10:30.313 | RECV   | [fd4de0c5] client=S3 env=1 프레임 8장 640x400 JPEG 341.7KB · 누적 업 341.7KB · 적응 요청 1회
+13:10:30.314 | TEACH  | [job0001] (quiet)
+13:10:30.819 | REPLAY | [job0001] env=S3:1 버퍼 8/300프레임 (이번 업로드 8장 포함)
+13:10:30.819 | TRAIN  | [job0001] mode=affine 학습 레이어 23~23 epochs=30 lr=0.01 lrf=0.1 batch=4 tau=0.5 aug=1 device=cpu
+13:10:45.672 | TRAIN  | [job0001] distill ep 6/30 loss=3.057 (cls 2.820, box 0.238)
+13:10:53.299 | TRAIN  | [job0001] distill ep 12/30 loss=5.122 (cls 4.590, box 0.531)
+13:11:00.922 | TRAIN  | [job0001] distill ep 18/30 loss=2.632 (cls 2.469, box 0.163)
+13:11:08.741 | TRAIN  | [job0001] distill ep 24/30 loss=1.733 (cls 1.667, box 0.066)

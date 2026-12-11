@@ -28,7 +28,8 @@ def attach_affine(model):
     """모든 합성곱에 (ds, t) 를 붙이고 학습 대상 매개변수 리스트를 돌려준다. 원래 forward 는 보관."""
     params, self_state = [], []
     for owner, conv, act in _targets(model):
-        c = conv.out_channels; ds = nn.Parameter(torch.zeros(c)); t = nn.Parameter(torch.zeros(c)); owner._ds, owner._t = ds, t; params += [ds, t]
+        c = conv.out_channels; dv = conv.weight.device; ds = nn.Parameter(torch.zeros(c, device=dv)); t = nn.Parameter(torch.zeros(c, device=dv));   # 모델과 같은 장치에 만든다(GPU 서버에서 CPU 텐서와 섞이는 오류 방지)
+        owner._ds, owner._t = ds, t; params += [ds, t]
         old = owner.forward
 
         def fwd(x, owner=owner, conv=conv, act=act, old=old):

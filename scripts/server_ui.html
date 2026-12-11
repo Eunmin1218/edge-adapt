@@ -1,0 +1,87 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CLOUD SERVER · V7q</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#0b0905;--panel:#15110a;--panel2:#1b160d;--line:#2c2416;--line2:#3d321f;--fg:#e2d9c8;--dim:#9c8f78;--mute:#6b604c;
+--edge:#4cc9f0;--cloud:#f5a524;--ok:#4ade80;--bad:#f87171;--acc:#f7efe0;
+--sans:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:radial-gradient(ellipse at 70% -10%,#2a1c06 0%,var(--bg) 55%);color:var(--fg);font:13px/1.45 var(--sans);padding:8px 12px;display:flex;flex-direction:column;gap:7px}
+header{display:flex;gap:10px;align-items:center;padding:6px 12px;background:var(--panel);border:1px solid var(--line);border-radius:5px;flex-wrap:wrap}
+.ring{width:22px;height:22px;border-radius:50%;border:2px solid var(--cloud);box-shadow:0 0 12px #f5a52488;position:relative;animation:pulse 2s infinite}.ring::after{content:'';position:absolute;inset:5px;border-radius:50%;background:var(--cloud)}
+@keyframes pulse{50%{box-shadow:0 0 22px #f5a524cc}}
+h1{font:600 13px var(--sans);letter-spacing:.14em;text-transform:uppercase;margin:0;color:var(--acc)}h1 small{color:var(--cloud);font-weight:500}
+.chip{display:inline-block;padding:1px 8px;border-radius:3px;font:500 11px var(--mono);border:1px solid var(--line2);white-space:nowrap}.chip.c{border-color:#6b4a12;color:var(--cloud);background:#241a08}.chip.e{border-color:#1d5a70;color:var(--edge);background:#0b2330}.chip.ok{border-color:#1f5c37;color:var(--ok);background:#0b2418}.chip.idle{color:var(--dim)}
+.sp{flex:1}.sub{color:var(--dim);font:12px var(--mono)}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
+.k{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:6px 10px;position:relative;overflow:hidden}.k .l{font:600 9.5px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.k .v{font:500 21px var(--mono);color:var(--acc)}.k .s{font:10.5px var(--mono);color:var(--mute)}.k .g{position:absolute;left:0;bottom:0;height:3px;background:var(--cloud);box-shadow:0 0 8px var(--cloud)}
+.main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) 340px;gap:7px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;min-width:0;min-height:0;display:flex;flex-direction:column}
+.ph{display:flex;align-items:center;gap:8px;padding:5px 10px;border-bottom:1px solid var(--line);font:600 10.5px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}.ph b{color:var(--fg)}.ph .u{text-transform:none;letter-spacing:0;font:400 11px var(--mono);color:var(--mute)}
+.gal{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:6px;padding:6px;overflow:hidden}
+.th{position:relative;background:#050403;border:1px solid var(--line2);border-radius:4px;overflow:hidden;min-height:90px}.th canvas{position:absolute;inset:0;width:100%;height:100%}
+.th .cap{position:absolute;left:0;right:0;bottom:0;padding:2px 6px;background:rgba(11,9,5,.78);font:10.5px var(--mono);color:var(--fg);display:flex;justify-content:space-between}
+.th.new{box-shadow:0 0 0 1px var(--cloud),0 0 18px #f5a52466}
+.col{display:flex;flex-direction:column;gap:7px;min-height:0}
+.cw{position:relative;flex:1;min-height:110px}.cw canvas{position:absolute;inset:0;width:100%;height:100%}
+.lg{padding:2px 10px 5px;font:11px var(--mono);color:var(--mute)}
+.ecard{margin:6px;padding:7px 9px;border:1px solid #1d5a70;border-radius:5px;background:linear-gradient(90deg,#0b2330,transparent);font:11.5px var(--mono)}
+.ecard .n{font:600 12px var(--sans);color:var(--edge);display:flex;justify-content:space-between}.ecard .r{display:flex;justify-content:space-between;color:var(--dim)}
+.list{overflow:auto;flex:1;min-height:0;padding:4px 0;font:11.5px var(--mono)}
+.row{display:grid;grid-template-columns:56px 1fr auto;gap:8px;padding:3px 10px;border-bottom:1px solid var(--line)}.row .t{color:var(--mute)}
+.pb{height:4px;background:#0b0905;border-radius:2px;overflow:hidden;margin-top:3px}.pb i{display:block;height:100%;background:var(--cloud)}
+.bottom{height:clamp(130px,19vh,200px)}
+.log{flex:1;min-height:0;overflow:auto;padding:4px 0;font:11px/1.5 var(--mono)}.ll{display:grid;grid-template-columns:62px 72px 1fr;gap:6px;padding:0 10px}.ll .t{color:var(--mute)}.ll .kk{color:var(--cloud)}.ll .kk.VERIFY{color:var(--ok)}.ll .kk.BUNDLE{color:var(--dim)}.ll .kk.ERROR{color:var(--bad)}
+@media (max-width:1150px){body{height:auto}.kpis{grid-template-columns:repeat(3,1fr)}.main{grid-template-columns:1fr}.gal{min-height:420px}}
+</style></head><body>
+<header><div class="ring"></div><h1>Cloud Server <small>· teacher yolo11m · adapter service</small></h1><span class="chip c" id="gpu">GPU</span><span class="chip idle" id="edges">0 edges</span><span class="sp"></span><span class="sub" id="up">uptime —</span></header>
+<div class="kpis" id="kpis"></div>
+<div class="main">
+ <section class="panel"><div class="ph"><b>Frames received from edge</b><span class="sp"></span><span class="u">what the server sees · teacher boxes</span></div><div class="gal" id="gal"></div></section>
+ <div class="col">
+  <section class="panel" style="flex:1"><div class="ph"><b>GPU</b><span class="sp"></span><span class="u">last 120 s</span></div><div class="cw"><canvas id="cg"></canvas></div><div class="lg"><span style="color:var(--cloud)">━</span> utilization %　<span style="color:#c084fc">━</span> VRAM %</div></section>
+  <section class="panel" style="flex:1"><div class="ph"><b>Traffic</b><span class="sp"></span><span class="u">bytes on the wire per second</span></div><div class="cw"><canvas id="ct"></canvas></div><div class="lg"><span style="color:var(--edge)">━</span> from edge (in)　<span style="color:var(--cloud)">━</span> to edge (out)</div></section>
+ </div>
+ <div class="col">
+  <section class="panel"><div class="ph"><b>Connected edges</b></div><div id="edl"></div></section>
+  <section class="panel" style="flex:1"><div class="ph"><b>Adaptation jobs</b><span class="sp"></span><span class="u">verify · train</span></div><div class="list" id="jobs"></div></section>
+ </div>
+</div>
+<section class="panel bottom"><div class="ph"><b>Server log</b><span class="sp"></span><span class="u" id="lc"></span></div><div class="log" id="log"></div></section>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),TOK=new URLSearchParams(location.search).get('token')||'',CLS=['pedestrian','car','truck','bus','motorcycle','bicycle'];
+const kb=b=>b>=1048576?(b/1048576).toFixed(2)+' MB':(b/1024).toFixed(1)+' KB';let D={},lastLog=-1,lastThumb=null;
+function fit(el){const r=el.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);if(!r.width||!r.height)return null;el.width=r.width*d;el.height=r.height*d;const c=el.getContext('2d');c.setTransform(d,0,0,d,0,0);return{c,w:r.width,h:r.height}}
+async function poll(){try{D=await (await fetch('v1/state?token='+encodeURIComponent(TOK))).json();render()}catch(e){}}
+setInterval(poll,500);poll();
+function line(id,series,mx,fmt){const g=fit($(id));if(!g)return;const{c,w,h}=g,X=i=>34+(w-42)*i/119,Y=v=>h-12-(h-20)*Math.min(1,v/mx);c.strokeStyle='#2c2416';c.fillStyle='#6b604c';c.font="10px 'IBM Plex Mono',monospace";c.textAlign='right';
+ for(let i=0;i<=3;i++){const v=mx*i/3,y=Y(v);c.beginPath();c.moveTo(34,y);c.lineTo(w-8,y);c.stroke();c.fillText(fmt(v),30,y+3)}
+ series.forEach(([a,col])=>{if(!a.length)return;const o=120-a.length;const gr=c.createLinearGradient(0,0,0,h);gr.addColorStop(0,col+'55');gr.addColorStop(1,col+'00');c.beginPath();c.moveTo(X(o),Y(0));a.forEach((v,i)=>c.lineTo(X(o+i),Y(v)));c.lineTo(X(o+a.length-1),Y(0));c.closePath();c.fillStyle=gr;c.fill();
+  c.strokeStyle=col;c.lineWidth=1.8;c.beginPath();a.forEach((v,i)=>i?c.lineTo(X(o+i),Y(v)):c.moveTo(X(o+i),Y(v)));c.stroke()})}
+function render(){const g=D.gpu||[],gl=g[g.length-1]||{},tr=D.traffic||[],now=D.up||0;
+ $('gpu').textContent=D.gpu_name||'GPU';const ed=Object.entries(D.edges||{}),live=ed.filter(([k,v])=>v.age<5);$('edges').textContent=live.length+' edge'+(live.length===1?'':'s')+' online';$('edges').className='chip '+(live.length?'e':'idle');
+ $('up').textContent='uptime '+Math.floor(now/60)+'m '+(now%60)+'s';
+ const last10=tr.slice(-10),rin=last10.reduce((a,b)=>a+b.i,0)/Math.max(1,last10.length),rout=last10.reduce((a,b)=>a+b.o,0)/Math.max(1,last10.length);
+ const K=[['GPU utilization',(gl.util||0).toFixed(0)+' %',(gl.temp||0)+'°C · '+(gl.pw||0).toFixed(0)+' W',(gl.util||0)/100],['VRAM',((gl.mem||0)/1024).toFixed(2)+' GB','of '+((gl.memt||0)/1024).toFixed(1)+' GB',(gl.mem||0)/(gl.memt||1)],
+  ['Teacher latency',D.p50!=null?D.p50.toFixed(0)+' ms':'—','p95 '+(D.p95!=null?D.p95.toFixed(0)+' ms':'—'),0],['Teacher calls',String(D.n_teacher||0),'offloaded frames served',0],
+  ['Verify / train',(D.n_agree||0)+' / '+(D.n_train||0),'agreement checks / adapters',0],['Traffic in / out',kb(D.bin||0)+' / '+kb(D.bout||0),'now '+(rin/1024).toFixed(1)+' / '+(rout/1024).toFixed(1)+' KB/s',0]];
+ $('kpis').innerHTML=K.map(k=>'<div class="k"><div class="l">'+k[0]+'</div><div class="v">'+k[1]+'</div><div class="s">'+k[2]+'</div>'+(k[3]?'<div class="g" style="width:'+(100*k[3]).toFixed(0)+'%"></div>':'')+'</div>').join('');
+ // gallery
+ const th=(D.thumbs||[]).slice().reverse(),gal=$('gal');if(gal.childElementCount!==6){gal.innerHTML=[0,1,2,3,4,5].map(i=>'<div class="th" id="th'+i+'"><canvas></canvas><div class="cap"><span>waiting for offloaded frames</span><span></span></div></div>').join('')}
+ const key=th.length?th[0].ts+'_'+th[0].f:null;
+ th.forEach((t,i)=>{const el=$('th'+i),cv=el.querySelector('canvas');el.classList.toggle('new',i===0&&key!==lastThumb);el.querySelector('.cap').innerHTML='<span>'+t.e+' · f='+t.f+'</span><span>'+t.kb+' KB · '+t.ms+' ms · '+t.boxes.length+' obj</span>';
+  if(cv.dataset.k===t.ts+'_'+t.f)return;cv.dataset.k=t.ts+'_'+t.f;const im=new Image();im.onload=()=>{const g2=fit(cv);if(!g2)return;const{c,w,h}=g2,sc=Math.min(w/320,h/200),ox=(w-320*sc)/2,oy=(h-200*sc)/2;c.fillStyle='#050403';c.fillRect(0,0,w,h);c.drawImage(im,ox,oy,320*sc,200*sc);
+   c.font="500 10px 'IBM Plex Mono',monospace";t.boxes.forEach(b=>{c.strokeStyle='#f5a524';c.lineWidth=1.5;c.strokeRect(ox+b[0]*sc,oy+b[1]*sc,(b[2]-b[0])*sc,(b[3]-b[1])*sc);if((b[2]-b[0])*sc>30){c.fillStyle='#f5a524';const s=CLS[b[5]]+' '+b[4].toFixed(2);c.fillRect(ox+b[0]*sc,oy+b[1]*sc-12,c.measureText(s).width+6,12);c.fillStyle='#1b1205';c.fillText(s,ox+b[0]*sc+3,oy+b[1]*sc-3)}})};im.src='data:image/jpeg;base64,'+t.img});
+ lastThumb=key;
+ line('cg',[[g.map(x=>x.util),'#f5a524'],[g.map(x=>100*x.mem/(x.memt||1)),'#c084fc']],100,v=>v.toFixed(0));
+ const ti=tr.map(x=>x.i/1024),to=tr.map(x=>x.o/1024);line('ct',[[ti,'#4cc9f0'],[to,'#f5a524']],Math.max(10,...ti,...to)*1.15,v=>v.toFixed(0));
+ $('edl').innerHTML=ed.length?ed.map(([k,v])=>'<div class="ecard"><div class="n"><span>● '+k+'</span><span class="chip '+(v.age<5?'ok':'idle')+'">'+(v.age<5?(v.status||'').toUpperCase():'OFFLINE')+'</span></div><div class="r"><span>'+(v.device||'')+'</span><span>'+(v.fps||0).toFixed(1)+' fps</span></div><div class="r"><span>env '+(v.label||'—')+'</span><span>f='+(v.t||0)+(v.n?'/'+v.n:'')+'</span></div><div class="r"><span>↑ '+kb(v.up||0)+'</span><span>↓ '+kb(v.down||0)+'</span></div></div>').join(''):'<div class="lg" style="padding:10px">no edge connected yet</div>';
+ const J=(D.jobs||[]).slice().reverse().map(j=>'<div class="row"><span class="t">TRAIN</span><span>'+j.id+' · env '+j.env+' · '+j.n+' frames'+(j.state==='training'?'<div class="pb"><i style="width:'+Math.min(100,100*(j.el||0)/40)+'%"></i></div>':'')+'</span><span class="chip '+(j.state==='done'?'ok':j.state==='training'?'c':'idle')+'">'+(j.state==='done'?j.sec+'s · '+j.kb+'KB':j.state==='training'?(j.el||0)+'s':j.state)+'</span></div>');
+ const A=(D.agree||[]).slice().reverse().map(a=>'<div class="row"><span class="t">VERIFY</span><span>'+a.n+' held-out frames '+(a.tag||'')+'</span><span class="chip ok">'+a.a.toFixed(3)+'</span></div>');
+ $('jobs').innerHTML=(J.concat(A)).join('')||'<div class="lg" style="padding:10px">no verification or training yet</div>';
+ const L=D.log||[],el=$('log');const nl=L.filter(x=>x.ts>lastLog);if(nl.length){el.insertAdjacentHTML('beforeend',nl.map(x=>'<div class="ll"><span class="t">'+x.ts.toFixed(1)+'s</span><span class="kk '+x.k+'">'+x.k+'</span><span>'+(x.e?'['+x.e+'] ':'')+String(x.s).replace(/</g,'&lt;')+'</span></div>').join(''));lastLog=nl[nl.length-1].ts;while(el.childElementCount>300)el.removeChild(el.firstChild);el.scrollTop=el.scrollHeight}
+ $('lc').textContent=L.length+' recent'}
+addEventListener('resize',render);
+</script></body></html>
