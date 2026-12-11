@@ -80,9 +80,9 @@ class StreamRunner:
     """한 엣지 에이전트. step(img, gt, env) 를 프레임마다 호출한다. state 는 UI 표시용(영문 키):
     static | normal | drift | adapting | offline | recovered | switched | rollback | error"""
     def __init__(self, detector, policy, server, selector="hybrid", budget=16, win=50, pool_size=100, apply_delay=50, rollback_margin=0.05,
-                 use_registry=True, seed=0, n_cls=6, env_thr=0.08, probe_fn=None, verify_margin=None, edge_fn=None, edge_sig=None, sig_thr=0.25, gate_margin=0.08, edge_n=12, fast_n=0, fast_margin=0.1, verify_edge=False, agree_thr=None, confirm=False, min_post=0, probe_n=6, probe_q=80, probe_scale=1.0, train_q=80, codec="auto", heldout=False, edge_delay=0, conf_tie=0.0, t0=None, lf_verify=False, lf_margin=0.0, gate_since=False, fc_margin=None, srv_trust=False, srv_all=False, lf_or=False, srv_verify=False, ho_n=2, ho_boxes=0):
+                 use_registry=True, seed=0, n_cls=6, env_thr=0.08, probe_fn=None, verify_margin=None, edge_fn=None, edge_sig=None, sig_thr=0.25, gate_margin=0.08, edge_n=12, fast_n=0, fast_margin=0.1, verify_edge=False, agree_thr=None, confirm=False, min_post=0, probe_n=6, probe_q=80, probe_scale=1.0, train_q=80, codec="auto", heldout=False, edge_delay=0, conf_tie=0.0, t0=None, lf_verify=False, lf_margin=0.0, gate_since=False, fc_margin=None, srv_trust=False, srv_all=False, lf_or=False, srv_verify=False, ho_n=2, ho_boxes=0, sv_f1=False, sv_margin=0.0, sv_map=False):
         self.fc_margin, self.ref_fc = fc_margin, None
-        self.srv_trust, self.srv_all, self.lf_or = srv_trust, srv_all, lf_or; self.srv_verify, self.ho_n, self.ho_boxes = srv_verify, ho_n, ho_boxes; self.t0, self.lf_verify, self.lf_margin, self.gate_since = t0, lf_verify, lf_margin, gate_since; self.t0_S, self.t0_on, self.t0_calm = 0.0, False, 0
+        self.srv_trust, self.srv_all, self.lf_or = srv_trust, srv_all, lf_or; self.srv_verify, self.ho_n, self.ho_boxes = srv_verify, ho_n, ho_boxes; self.sv_f1, self.sv_margin, self.sv_map = sv_f1, sv_margin, sv_map; self.t0, self.lf_verify, self.lf_margin, self.gate_since = t0, lf_verify, lf_margin, gate_since; self.t0_S, self.t0_on, self.t0_calm = 0.0, False, 0
         self.conf_tie = conf_tie; self.edge_delay, self.edge_ready = edge_delay, None
         self.heldout, self.train_t = heldout, set()
         self.probe_n, self.probe_q, self.probe_scale, self.train_q, self.codec = probe_n, probe_q, probe_scale, train_q, codec
@@ -97,7 +97,7 @@ class StreamRunner:
         self.cur_env, self.cur_adapter, self.prev_adapter = None, {}, {}
         self.pool, self.fbuf, self.win_frames, self.preds, self.gts, self.events = [], [], [], [], [], []
         self.up = self.down = 0; self.pending = None; self.conf_hist = []; self.wff, self.wenv, self.lat = [], [], []
-        self.verify_margin = verify_margin; self.last_change = -1; self.t = 0; self.state = "static" if policy.kind == "none" else "normal"; self.last_det = None; self.has_gt = True; self._envs = []
+        self.verify_margin = verify_margin; self.last_change = -1; self.t = 0; self.state = "static" if policy.kind == "none" else "normal"; self.last_det = None; self.sig_dist = None; self.has_gt = True; self._envs = []
 
     def _verify_candidate(self, ad):
         if self.lf_verify:
@@ -123,8 +123,8 @@ class StreamRunner:
         ho = self.pending.get("ho")
         if not ho: return None
         fr, dets_cur = ho; _apply(self.det, ad); dets_c = [self.det.infer(f) for f in fr]; _apply(self.det, self.cur_adapter)
-        a_c = self.server.agreement(fr, [(d["boxes"], d["scores"], d["cls"]) for d in dets_c]); a_0 = self.server.agreement(fr, dets_cur); self.events.append(("sv", self.t, round(a_0, 2), round(a_c, 2)))
-        return a_c >= a_0
+        agr = self.server.agreement_map if self.sv_map else (self.server.agreement_f1 if self.sv_f1 else self.server.agreement); a_c = agr(fr, [(d["boxes"], d["scores"], d["cls"]) for d in dets_c]); a_0 = agr(fr, dets_cur); self.events.append(("sv", self.t, round(a_0, 2), round(a_c, 2)))
+        return a_c >= a_0 + self.sv_margin
 
     def _finish_pending(self, t):
         if self.srv_verify:
@@ -182,7 +182,9 @@ class StreamRunner:
                 st = getattr(h, "status", "running")
                 if st == "error": self.pending = None; self.state = "error"
                 elif h.ready():
-                    ad = h.result(); ad, nb = ship(ad, getattr(self.det, "_base", None)); (self.pending.__setitem__("nb", nb) if self.srv_verify else setattr(self, "down", self.down + nb)); self.pending["ad"] = ad; self._finish_pending(t)
+                    ad = h.result(); ad, nb = ship(ad, getattr(self.det, "_base", None)); (self.pending.__setitem__("nb", nb) if self.srv_verify else setattr(self, "down", self.down + nb)); self.pending["ad"] = ad
+                    _inf = getattr(h, "info", None) or {}; self.events.append(("srvt", t, _inf.get("sec"))); self.events.append(("rx", t, int(nb)))      # 실시간(HTTP) 경로의 실측점: 서버 작업 시간(초)과 다운링크 바이트
+                    self._finish_pending(t)
                 else: self.state = "offline" if st == "queued" else "adapting"
         if (t + 1) % win == 0: self._window_end(t)
         elif self.edge_sig is not None and self.fast_n and self.ref_conf is not None and (t + 1) % self.fast_n == 0: self._fast_check(t)
@@ -241,7 +243,7 @@ class StreamRunner:
         if i is None: i = self.reg.add(sig)
         if self.reg.adapters[i] is None: self.reg.adapters[i] = self.edge_fn(fr)
         if self.verify_edge and self.lf_verify and i not in self.checked:        # 라벨 없는 검증(BoS 류 대용 지표): 같은 프레임에서 후보를 적용했을 때 평균 신뢰도가 가장 높은 쪽을 택한다. 전송 0, Teacher 불필요
-            self.checked.add(i); pf = fr[:self.probe_n]; cands = [self.reg.adapters[i], {}, self.cur_adapter]; cm = []
+            self.checked.add(i); pf = fr[:self.probe_n]; cands = [self.reg.adapters[i], {}, {}]; cm = []
             for ad in cands:
                 _apply(self.det, ad); ds = list(map(self.det.infer, pf)); cm.append(float(np.mean([np.mean(d["scores"]) if len(d["scores"]) else 0.0 for d in ds])))
             _apply(self.det, self.cur_adapter); self.edge_frames += 2 * len(pf)
@@ -292,7 +294,8 @@ class StreamRunner:
         if t < self.fast_block or len(self.win_frames) < self.fast_n or (self.pending is not None and not self.srv_all): return
         if float(np.mean([f[1] for f in self.fbuf[-self.fast_n:]])) >= self.ref_conf - self.fast_margin: return
         fr = self.win_frames[-self.fast_n::2]; self.edge_frames += len(fr); sig = self.edge_sig(fr)
-        if float(np.linalg.norm(sig - self.last_sig)) > self.sig_thr: self._edge_apply(t, sig, fr)
+        self.sig_dist = float(np.linalg.norm(sig - self.last_sig))
+        if self.sig_dist > self.sig_thr: self._edge_apply(t, sig, fr)
         else: self.fast_block = t + self.win
 
     def _edge_track(self, t, cmean, trig):
@@ -302,7 +305,7 @@ class StreamRunner:
         if self.ref_conf is None:
             self.ref_conf = cmean; self.last_sig = sig; i = self.reg.add(sig)
             if self.fc_margin is not None: self.ref_fc = self._flipcons(fr[:6]); self.reg.adapters[i] = {}; self.cur_env = i; return
-        changed = float(np.linalg.norm(sig - self.last_sig)) > self.sig_thr; drift = trig and self.pending is None and t - self.last_change >= 2 * win
+        self.sig_dist = float(np.linalg.norm(sig - self.last_sig)); changed = self.sig_dist > self.sig_thr; drift = trig and self.pending is None and t - self.last_change >= 2 * win
         if (changed or drift) and (self.pending is None or self.srv_all): self._edge_apply(t, sig, fr)
         elif self.server is not None and self.pending is None and t - win + 1 > self.last_change and self.cur_env not in self.refined and self.cur_env != 0 and cmean < self.ref_conf - self.gate_margin:
             self._submit(t, self.cur_env, do_edge=False, since=(self.last_change if self.gate_since else None))

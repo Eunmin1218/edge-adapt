@@ -42,13 +42,13 @@ class EdgeClient:
         r = requests.get(f"{self.base}/v1/adapters/{name}", timeout=self.timeout); r.raise_for_status()
         self.down_bytes += len(r.content); return unpack(r.content, self.base_inits)
 
-    def probe(self, frames_bgr, dets):
+    def probe(self, frames_bgr, dets, metric="recall"):
         """EdgeSync-lite: 프레임 + 엣지 탐지를 보내 Teacher 일치도를 받는다. 끊기면 1.0(긴급도 0)으로 처리한다."""
         import json
         files = [("files", (f"{i}.jpg", cv2.imencode(".jpg", f, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes(), "image/jpeg")) for i, f in enumerate(frames_bgr)]
         d = json.dumps([{"boxes": b.tolist(), "scores": s.tolist(), "cls": c.tolist()} for b, s, c in dets])
         try:
-            r = requests.post(self.base + "/v1/probe", data={"dets": d}, files=files, timeout=self.timeout); r.raise_for_status()
+            r = requests.post(self.base + "/v1/probe", data={"dets": d, "metric": metric}, files=files, timeout=max(self.timeout, 60.0)); r.raise_for_status()
             self.up_bytes += sum(len(x[1][1]) for x in files); return float(r.json()["agreement"])
         except requests.RequestException: return 1.0
 
@@ -59,7 +59,7 @@ class EdgeClient:
 class RemoteJob:
     """StreamRunner 가 쓰는 비차단 핸들. status: queued(네트워크 단절, 큐 보관) | running | done | error.  ready() 는 호출마다 짧게 한 번만 조회한다."""
     def __init__(self, cli, frames, env):
-        self.cli, self.job, self.status, self._ad = cli, cli.submit(frames, env), "running", None
+        self.cli, self.job, self.status, self._ad, self.info = cli, cli.submit(frames, env), "running", None, {}
         if self.job is None: self.status = "queued"
 
     def ready(self):
@@ -72,6 +72,17 @@ class RemoteJob:
         except requests.RequestException: return False
         if s["state"] == "error": self.status = "error"; return False
         if s["state"] != "done": return False
+        self.info = {"sec": s.get("sec"), "bytes": s.get("bytes"), "n": s.get("n")}                  # 서버가 잰 작업 시간(초)·어댑터 바이트 — 콘솔(src/console_core.py)이 읽는다
         self._ad = self.cli.download(s["adapter"]); self.status = "done"; return True
 
     def result(self): return self._ad
+
+
+class RemoteServer:
+    """StreamRunner 의 server 인자로 쓰는 원격 서버 어댑터: 호출하면 비차단 핸들(RemoteJob), agreement* 는 서버 Teacher 일치도 질의(/v1/probe).
+    srv_verify(서버 쪽 검증)가 `server.agreement_f1 / agreement_map` 을 부르므로, 같은 이름의 메서드를 HTTP 질의로 연결한다."""
+    def __init__(self, cli): self.cli = cli
+    def __call__(self, frames, env): return self.cli.remote(frames, env)
+    def agreement(self, frames, dets): return self.cli.probe(frames, dets, "recall")
+    def agreement_f1(self, frames, dets): return self.cli.probe(frames, dets, "f1")
+    def agreement_map(self, frames, dets): return self.cli.probe(frames, dets, "map")

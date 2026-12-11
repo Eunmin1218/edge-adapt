@@ -89,6 +89,16 @@ class AdapterServer:
             m = iou_matrix(tb, eb) * (tc[:, None] == np.asarray(ec)[None, :]); vals.append(0.5 * float((m.max(1) >= iou_thr).mean() + (m.max(0) >= iou_thr).mean()))
         return float(np.mean(vals)) if vals else 1.0
 
+    def agreement_map(self, frames, dets, iou_thrs=(0.5, 0.75)):
+        """Teacher 박스를 정답으로 본 연속 mAP(IoU 0.5/0.75 평균). agreement_f1 은 임계값을 쓰는 점수라 후보와 현재 어댑터가 같은 값(특히 1.0 포화)으로 비기기 쉽지만, 이 점수는 신뢰도 순위까지 반영해 비김이 거의 없다.
+        Teacher 박스가 전혀 없으면 agreement_f1 로 대체한다."""
+        from .mapeval import evaluate
+        res = self.teacher.predict(frames, imgsz=self.imgsz, conf=self.tau, iou=0.5, device=self.device, verbose=False)
+        gts = [(r.boxes.xyxy.cpu().numpy(), r.boxes.cls.cpu().numpy().astype(int)) for r in res]
+        if not any(len(g[0]) for g in gts): return self.agreement_f1(frames, dets)
+        m = evaluate([(np.asarray(b, float).reshape(-1, 4), np.asarray(s, float), np.asarray(c, int)) for b, s, c in dets], gts, 6, iou_thrs=list(iou_thrs))["map5095"]
+        return float(m) if m is not None and not np.isnan(m) else self.agreement_f1(frames, dets)
+
     def _train_ultra(self, job, frames, env_id):
         (job / "images").mkdir(parents=True, exist_ok=True); (job / "labels").mkdir(exist_ok=True)
         labs = self.pseudo_label(frames); buf = self.replay.setdefault(env_id, []); buf += list(zip(frames, labs)); buf[:] = buf[-self.replay_max:]
