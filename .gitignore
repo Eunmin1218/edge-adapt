@@ -13,3 +13,9 @@ __pycache__/
 !models_toy/
 !models_toy/*.pt
 !models_toy/*.onnx
+
+# ?¤ì‹œê°?ì½˜ì†” ?¤í–‰ ?°ì¶œë¬?(ëª¨ë¸Â·SHIFT ?ìƒ ?¬í•¨ ???¬ë¦¬ì§€ ?ŠìŒ)
+live/
+*.zip
+recordings/
+_push/

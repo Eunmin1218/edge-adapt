@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>V7Q Console · 소스 선택</title>
+<style>
+:root{--bg:#0b0f14;--pn:#121821;--ln:#233041;--tx:#e6edf3;--dim:#8b9bb0;--acc:#4cc9f0;--ok:#3fb950;--bad:#f85149}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 'IBM Plex Sans','Segoe UI','Malgun Gothic',sans-serif;display:flex;justify-content:center;padding:28px 16px}
+.w{width:min(880px,100%)}h1{font-size:18px;margin:0 0 4px;letter-spacing:.04em}p.s{color:var(--dim);margin:0 0 18px}
+.g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(max-width:700px){.g{grid-template-columns:1fr}}
+.c{background:var(--pn);border:1px solid var(--ln);border-radius:8px;padding:14px}.c h2{font-size:14px;margin:0 0 4px}.c p{margin:0 0 10px;color:var(--dim);font-size:12.5px}
+button,input[type=number],input[type=text]{font:inherit;color:var(--tx);background:#0e141c;border:1px solid var(--ln);border-radius:6px;padding:7px 11px}
+button{cursor:pointer;background:#16324a;border-color:#245b86}button:hover{background:#1c4466}button:disabled{opacity:.4;cursor:not-allowed}
+input[type=number]{width:70px}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.drop{border:1.5px dashed var(--ln);border-radius:8px;padding:14px;text-align:center;color:var(--dim);cursor:pointer;margin-bottom:8px}.drop.on{border-color:var(--acc);color:var(--tx)}
+.m{margin:14px 0;display:flex;gap:14px;flex-wrap:wrap;align-items:center;color:var(--dim);font-size:13px}.m label{display:flex;gap:5px;align-items:center;color:var(--tx)}
+#st{margin-top:16px;padding:12px;border:1px solid var(--ln);border-radius:8px;background:var(--pn);font-family:'IBM Plex Mono',Consolas,monospace;font-size:12.5px;min-height:46px}
+.bar{height:6px;background:#1a2432;border-radius:3px;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}.err{color:var(--bad)}
+a{color:var(--acc)}
+</style></head><body><div class="w">
+<h1>V7Q · EDGE-CLOUD ADAPTIVE VIDEO ANALYTICS</h1><p class="s">입력 소스를 고르면 실제 파이프라인(엣지 구성 + 서버)이 시작되고, 프레임 60장이 쌓이면 콘솔이 열립니다. 소스는 콘솔 실행 중에도 바꿀 수 있습니다.</p>
+<div class="m"><span>비교할 구성:</span>
+<label><input type="checkbox" class="mode" value="S0" checked>S0 적응 없음</label><label><input type="checkbox" class="mode" value="S1">S1 엣지만</label><label><input type="checkbox" class="mode" value="S2">S2 +재사용</label><label><input type="checkbox" class="mode" value="S3" checked>S3 V7q</label><label><input type="checkbox" class="mode" value="ES" checked>ES EdgeSync-lite</label>
+<span id="mh" style="font-size:12px"></span></div>
+<div class="g">
+<div class="c"><h2>카메라</h2><p>연결된 카메라의 실시간 영상. 시작할 때 카메라를 평소 환경에 두세요(학습 데이터가 없으면 시작 60프레임이 기준이 됩니다).</p><div class="row"><span>번호</span><input type="number" id="cam" value="0" min="0" max="9"><button id="bcam">카메라로 시작</button></div></div>
+<div class="c"><h2>영상 파일 업로드</h2><p>테스트 영상(mp4/avi/mov)을 올리면 정답 없이 평균 신뢰도와 감지 이벤트로 분석합니다.</p>
+<div class="drop" id="drop">여기에 영상을 끌어다 놓거나 클릭해서 선택<input type="file" id="file" accept="video/*" hidden></div><div class="row"><button id="bup" disabled>업로드하고 시작</button><span id="fn" style="color:var(--dim)"></span></div></div>
+<div class="c"><h2>평가 스트림</h2><p>SHIFT 평가 스트림(정답 있음, mAP 곡선). <code>data/yolo/stream_eval</code>, <code>configs/streams.json</code> 필요.</p><button id="bstream">평가 스트림으로 시작</button></div>
+<div class="c"><h2>합성(toy) 영상</h2><p>모델 없이도 되는 빠른 시험용 합성 영상. 성능 근거로 쓰지 않습니다.</p><button id="btoy">toy 영상으로 시작</button></div>
+</div>
+<div id="st">대기 중</div><div class="bar"><i id="pg"></i></div>
+<p class="s" style="margin-top:14px"><a href="/">콘솔로 돌아가기</a></p>
+</div><script>
+var $=function(i){return document.getElementById(i)},file=null,watching=false;
+function modes(){return [].filter.call(document.querySelectorAll('.mode'),function(c){return c.checked}).map(function(c){return c.value}).join(',')}
+function say(t,err){$('st').innerHTML=err?'<span class="err">'+t+'</span>':t}
+fetch('/api/sources').then(function(r){return r.json()}).then(function(s){if(!s.stream){$('bstream').disabled=true;$('bstream').title='data/yolo/stream_eval 이 없습니다'}$('mh').textContent='모델 폴더: '+s.models+(s.train_baseline?' · 기준 통계: 학습 데이터':' · 기준 통계: 시작 60프레임')});
+function startSrc(kind,arg){var f=new FormData();f.append('kind',kind);f.append('arg',arg||'');f.append('modes',modes());say('시작 요청 중 …');fetch('/api/start',{method:'POST',body:f}).then(function(r){return r.json().then(function(j){return [r.ok,j]})}).then(function(x){if(!x[0]){say(x[1].error||'시작 실패',true)}else watch()}).catch(function(e){say('요청 실패: '+e,true)})}
+$('bcam').onclick=function(){startSrc('camera',$('cam').value)};$('bstream').onclick=function(){startSrc('stream')};$('btoy').onclick=function(){startSrc('toy')};
+var drop=$('drop');drop.onclick=function(){$('file').click()};drop.ondragover=function(e){e.preventDefault();drop.classList.add('on')};drop.ondragleave=function(){drop.classList.remove('on')};
+drop.ondrop=function(e){e.preventDefault();drop.classList.remove('on');pick(e.dataTransfer.files[0])};$('file').onchange=function(){pick(this.files[0])};
+function pick(f){if(!f)return;file=f;$('fn').textContent=f.name+' ('+(f.size/1048576).toFixed(1)+' MB)';$('bup').disabled=false}
+$('bup').onclick=function(){if(!file)return;var f=new FormData();f.append('file',file);f.append('modes',modes());var x=new XMLHttpRequest();x.open('POST','/api/upload');$('bup').disabled=true;
+ x.upload.onprogress=function(e){if(e.lengthComputable){$('pg').style.width=(100*e.loaded/e.total)+'%';say('업로드 중 '+(100*e.loaded/e.total).toFixed(0)+'%')}};
+ x.onload=function(){if(x.status===200){$('pg').style.width='0';watch()}else{say('업로드 실패: '+x.responseText,true);$('bup').disabled=false}};x.onerror=function(){say('업로드 실패(연결 오류)',true);$('bup').disabled=false};x.send(f)};
+function watch(){if(watching)return;watching=true;(function poll(){fetch('/api/status').then(function(r){return r.json()}).then(function(s){
+ if(s.error){say('오류: '+s.error,true);watching=false;return}
+ var n=s.n||0;$('pg').style.width=Math.min(100,100*n/60)+'%';say(s.state+' · 수집한 프레임 '+n+' / 60'+(s.target?' (전체 '+s.target+')':''));
+ if(s.ready){location.href='/';return}setTimeout(poll,600)}).catch(function(){setTimeout(poll,1000)})})()}
+fetch('/api/status').then(function(r){return r.json()}).then(function(s){if(s.state&&s.state!=='idle'&&s.state!=='완료'&&s.state!=='오류')watch()});
+</script></body></html>
